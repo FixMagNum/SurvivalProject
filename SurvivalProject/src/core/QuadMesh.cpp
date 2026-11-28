@@ -37,16 +37,54 @@ QuadMesh::QuadMesh()
 	glBindVertexArray(0);
 }
 
-QuadMesh::~QuadMesh()
-{
-	glDeleteBuffers(1, &m_EBO);
-	glDeleteBuffers(1, &m_VBO);
-	glDeleteVertexArrays(1, &m_VAO);
-}
-
 void QuadMesh::Draw() const
 {
 	glBindVertexArray(m_VAO);
 	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
 	glBindVertexArray(0);
+}
+
+void QuadMesh::ConfigureInstanceAttributes(GLsizei stride, std::size_t positionOffset, std::size_t sizeOffset, std::size_t alphaOffset)
+{
+	glBindVertexArray(m_VAO);
+
+	glGenBuffers(1, &m_InstanceVBO);
+	glBindBuffer(GL_ARRAY_BUFFER, m_InstanceVBO);
+
+	glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(positionOffset));
+	glEnableVertexAttribArray(2);
+	glVertexAttribDivisor(2, 1);
+
+	glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(sizeOffset));
+	glEnableVertexAttribArray(3);
+	glVertexAttribDivisor(3, 1);
+
+	glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(alphaOffset));
+	glEnableVertexAttribArray(4);
+	glVertexAttribDivisor(4, 1);
+
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindVertexArray(0);
+}
+
+void QuadMesh::UpdateInstanceBuffer(const void* data, GLsizeiptr size) const
+{
+	glBindBuffer(GL_ARRAY_BUFFER, m_InstanceVBO);
+	glBufferData(GL_ARRAY_BUFFER, size, data, GL_DYNAMIC_DRAW);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void QuadMesh::DrawInstanced(GLsizei instanceCount) const
+{
+	glBindVertexArray(m_VAO);
+	glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr, instanceCount);
+	glBindVertexArray(0);
+}
+
+QuadMesh::~QuadMesh()
+{
+	glDeleteBuffers(1, &m_EBO);
+	glDeleteBuffers(1, &m_VBO);
+	glDeleteBuffers(1, &m_InstanceVBO);
+	glDeleteVertexArrays(1, &m_VAO);
 }

@@ -233,7 +233,7 @@ std::unique_ptr<SkyRenderer> skyRenderer;
 std::unique_ptr<HUDRenderer> hudRenderer;
 
 static double g_scrollDelta = 0.0;
-static float g_timeOfDay = 0.0f; // 0.0 = рассвет, 0.5 = закат, 1.0 = рассвет
+static float g_timeOfDay = 0.3f; // 0.0 = рассвет, 0.5 = закат, 1.0 = рассвет
 
 static float g_width = 800.0f;
 static float g_height = 600.0f;
@@ -250,12 +250,12 @@ static bool g_prevF = false;
 
 static double g_mouseX = 0.0, g_mouseY = 0.0;
 
-static void scroll_callback(GLFWwindow* window, double xoffset, double yoffset)
+static void scroll_callback(GLFWwindow* /*window*/, double /*xoffset*/, double yoffset)
 {
     g_scrollDelta += yoffset;
 }
 
-static void framebuffer_size_callback(GLFWwindow* window, int width, int height)
+static void framebuffer_size_callback(GLFWwindow* /*window*/, int width, int height)
 {
     if (width == 0 || height == 0) return; // минимизация окна
     g_width = (float)width;
@@ -265,7 +265,7 @@ static void framebuffer_size_callback(GLFWwindow* window, int width, int height)
     camera.SetAspectRatio((float)g_width / (float)g_height);
 }
 
-static void mouse_callback(GLFWwindow* window, double xpos, double ypos)
+static void mouse_callback(GLFWwindow* /*window*/, double xpos, double ypos)
 {
     g_mouseX = xpos;
     g_mouseY = ypos;
@@ -291,7 +291,7 @@ static void mouse_callback(GLFWwindow* window, double xpos, double ypos)
     camera.ProcessMouse(xoffset, yoffset);
 }
 
-static void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+static void mouse_button_callback(GLFWwindow* /*window*/, int button, int action, int /*mods*/)
 {
     if (inventory.isOpen)
     {
@@ -312,7 +312,7 @@ static void mouse_button_callback(GLFWwindow* window, int button, int action, in
     }
 }
 
-static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
+static void key_callback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/)
 {
     if (key == GLFW_KEY_F11 && action == GLFW_PRESS)
     {
@@ -740,7 +740,6 @@ int main()
             if (chunkReady)
             {
                 respawnPending = false;
-                int spawnY = 150;
                 for (int y = 500; y >= 0; y--)
                 {
                     BlockType b = world.GetBlock(0, y, 0);
@@ -1075,7 +1074,6 @@ int main()
 
         // Цвет и яркость света по времени суток
         float sunHeight = sunDir.y; // -1..1
-        float moonHeight = moonDir.y;
 
         glm::vec3 dayTint = glm::vec3(1.00f, 0.98f, 0.92f);
         glm::vec3 sunsetTint = glm::vec3(1.00f, 0.65f, 0.35f);
@@ -1115,7 +1113,7 @@ int main()
         );
         bool underwater = (cameraBlock == WATER);
 
-        skyRenderer->Update(camera, g_timeOfDay);
+        skyRenderer->Update(camera, g_timeOfDay, deltaTime);
 
         // Рендер
         static const RenderGroup renderOrder[] = {

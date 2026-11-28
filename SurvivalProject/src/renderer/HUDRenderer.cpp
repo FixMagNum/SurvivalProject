@@ -1,7 +1,7 @@
 #include "renderer/HUDRenderer.h"
 
-HUDRenderer::HUDRenderer()
-	: m_Quad(),
+HUDRenderer::HUDRenderer():
+	m_Quad(),
 	m_Shader("assets/shaders/hud_renderer.vert", "assets/shaders/hud_renderer.frag"),
 	m_CrosshairTexture("assets/textures/crosshair.png", TextureColorSpace::SRGB, TextureMagFilter::Nearest)
 {
