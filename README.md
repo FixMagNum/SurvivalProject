@@ -1,2 +1,2 @@
-**Current state (05.11.26):**
-<img width="1920" height="1080" alt="Снимок экрана 2026-05-11 075341" src="https://github.com/user-attachments/assets/e099d603-d90c-4870-b1d6-2c35401ab993" />
+**Current state (11.28.26):**
+<img width="1920" height="1080" alt="Снимок экрана 2026-11-28 065901" src="https://github.com/user-attachments/assets/0718b963-d735-4d1a-ac69-73d79e42d085" />
