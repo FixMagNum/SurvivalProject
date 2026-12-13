@@ -6,21 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(OpenGL REQUIRED)
-
-option(GLFW_BUILD_EXAMPLES "" OFF)
-option(GLFW_BUILD_TESTS    "" OFF)
-option(GLFW_BUILD_DOCS     "" OFF)
-option(GLFW_INSTALL        "" OFF)
-add_subdirectory(external/glfw)
-
-set(LIBTYPE STATIC)
-option(ALSOFT_UTILS          "" OFF)
-option(ALSOFT_EXAMPLES       "" OFF)
-option(ALSOFT_TESTS          "" OFF)
-option(ALSOFT_INSTALL        "" OFF)
-option(ALSOFT_NO_CONFIG_UTIL "" ON)
-option(ALSOFT_EMBED_FMT      "" OFF)
-add_subdirectory(external/openal-soft openal-build)
+find_package(glfw3  REQUIRED)
+find_package(OpenAL REQUIRED)
 
 add_library(glad STATIC external/glad/src/glad.c)
 target_include_directories(glad PUBLIC external/glad/include)
@@ -46,20 +33,26 @@ target_include_directories(imgui PUBLIC external/imgui external/imgui/backends)
 target_link_libraries(imgui PUBLIC glfw glad)
 
 add_executable(SurvivalProject
-    src/audio.cpp
-    src/camera.cpp
-    src/chunk.cpp
-    src/frustum.cpp
-    src/hotbar.cpp
-    src/inventory.cpp
-    src/main.cpp
-    src/player.cpp
-    src/world.cpp
+    src/Audio.cpp
+    src/Camera.cpp
+    src/Chunk.cpp
+    src/Frustum.cpp
+    src/Hotbar.cpp
+    src/Inventory.cpp
+    src/Main.cpp
+    src/Player.cpp
+    src/World.cpp
     src/core/QuadMesh.cpp
     src/core/Shader.cpp
+    src/core/SkyDomeMesh.cpp
     src/core/Texture.cpp
-    src/renderer/SkyRenderer.cpp
+    src/core/TextureArray.cpp
+    src/renderer/BlockOutlineRenderer.cpp
+    src/renderer/HotbarRenderer.cpp
     src/renderer/HUDRenderer.cpp
+    src/renderer/InventoryRenderer.cpp
+    src/renderer/SkyRenderer.cpp
+    src/renderer/WorldRenderer.cpp
     src/utils/FileUtils.cpp
 )
 
