@@ -4,3 +4,4 @@ out/
 
 # IDE's and editors
 .vs/
+.vscode/

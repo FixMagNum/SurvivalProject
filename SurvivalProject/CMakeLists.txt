@@ -5,6 +5,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(WIN32 AND NOT MSVC)
+    get_filename_component(MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    get_filename_component(MINGW_ROOT_DIR "${MINGW_BIN_DIR}" DIRECTORY)
+    list(APPEND CMAKE_PREFIX_PATH "${MINGW_ROOT_DIR}")
+endif()
+
 find_package(OpenGL REQUIRED)
 find_package(glfw3  REQUIRED)
 find_package(OpenAL REQUIRED)
@@ -63,6 +69,11 @@ if(MSVC)
     target_compile_definitions(SurvivalProject PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(SurvivalProject PRIVATE -Wall -Wextra)
+    target_compile_options(SurvivalProject PRIVATE $<$<CONFIG:Release>:-O3 -DNDEBUG>)
+    target_link_options(SurvivalProject PRIVATE $<$<CONFIG:Release>:-s -flto>)
+    if (WIN32)
+        target_link_options(SurvivalProject PRIVATE -static-libgcc -static-libstdc++)
+    endif()
 endif()
 
 target_compile_definitions(SurvivalProject PRIVATE GLFW_INCLUDE_NONE)
@@ -84,3 +95,16 @@ add_custom_command(TARGET SurvivalProject POST_BUILD
             "$<TARGET_FILE_DIR:SurvivalProject>/assets"
     COMMENT "Syncing assets next to the executable"
 )
+
+if(WIN32 AND NOT MSVC)
+    add_custom_command(TARGET SurvivalProject POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${MINGW_BIN_DIR}/libopenal-1.dll"
+                "${MINGW_BIN_DIR}/glfw3.dll"
+                "${MINGW_BIN_DIR}/libgcc_s_seh-1.dll"
+                "${MINGW_BIN_DIR}/libstdc++-6.dll"
+                "${MINGW_BIN_DIR}/libwinpthread-1.dll"
+                "$<TARGET_FILE_DIR:SurvivalProject>/"
+        COMMENT "Syncing runtime DLLs next to the executable"
+    )
+endif()
