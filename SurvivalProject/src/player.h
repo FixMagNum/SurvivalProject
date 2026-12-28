@@ -1,7 +1,10 @@
 #pragma once
+
+#include "Camera.h"
+#include "World.h"
+
 #include <glm/glm.hpp>
-#include "camera.h"
-#include "world.h"
+
 #include <cfloat>
 
 class Player

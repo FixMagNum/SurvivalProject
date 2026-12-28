@@ -1,4 +1,4 @@
-#include "frustum.h"
+#include "Frustum.h"
 
 void Frustum::Update(const glm::mat4& projview)
 {

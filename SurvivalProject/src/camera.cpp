@@ -1,4 +1,5 @@
-#include "camera.h"
+#include "Camera.h"
+
 #include <GLFW/glfw3.h>
 
 Camera::Camera(glm::vec3 position)

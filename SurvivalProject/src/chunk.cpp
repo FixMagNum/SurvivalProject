@@ -1,15 +1,17 @@
+#define GLM_ENABLE_EXPERIMENTAL
+
+#include "Block.h"
+#include "Chunk.h"
+#include "World.h"
+
 #include <glad/glad.h>
-#include "chunk.h"
-#include "world.h"
-#include "block.h"
+#include <glm/gtx/norm.hpp>
 #include "FastNoiseLite.h"
+
 #include <algorithm>
 #include <cstring>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/norm.hpp>
 
 constexpr int ATLAS_SIZE = 16;
-constexpr float TILE_SIZE = 1.0f / ATLAS_SIZE;
 
 static int Tile(int x, int y)
 {
@@ -93,16 +95,14 @@ static inline bool FaceVisible(BlockType cur, BlockType neighbor)
     return gc != gn;
 }
 
-static const int SEA_LEVEL = 110;
-
 Chunk::Chunk(int chunkX, int chunkY, int chunkZ, World* worldPtr)
 {
     chunkPos = { chunkX, chunkY, chunkZ };
     world = worldPtr;
 
-    float worldX = chunkPos.x * SIZE_X;
-    float worldY = chunkPos.y * SIZE_Y;
-    float worldZ = chunkPos.z * SIZE_Z;
+    float worldX = float(chunkPos.x) * float(SIZE_X);
+    float worldY = float(chunkPos.y) * float(SIZE_Y);
+    float worldZ = float(chunkPos.z) * float(SIZE_Z);
 
     bounds.min = glm::vec3(worldX, worldY, worldZ);
     bounds.max = glm::vec3(worldX + SIZE_X, worldY + SIZE_Y, worldZ + SIZE_Z);
@@ -160,8 +160,8 @@ void Chunk::Generate()
     {
         for (int z = 0; z < SIZE_Z; z++)
         {
-            float worldX = x + chunkPos.x * SIZE_X;
-            float worldZ = z + chunkPos.z * SIZE_Z;
+            float worldX = float(x) + float(chunkPos.x) * float(SIZE_X);
+            float worldZ = float(z) + float(chunkPos.z) * float(SIZE_Z);
 
             float biomeVal = biomeNoise.GetNoise(worldX, worldZ);
             float noiseVal = noise.GetNoise(worldX, worldZ);
@@ -239,8 +239,8 @@ void Chunk::Generate()
     {
         for (int z = 0; z < SIZE_Z; z++)
         {
-            float worldX = x + chunkPos.x * SIZE_X;
-            float worldZ = z + chunkPos.z * SIZE_Z;
+            float worldX = float(x) + float(chunkPos.x) * float(SIZE_X);
+            float worldZ = float(z) + float(chunkPos.z) * float(SIZE_Z);
 
             float biomeVal = biomeNoise.GetNoise(worldX, worldZ);
             float noiseVal = noise.GetNoise(worldX, worldZ);
@@ -292,8 +292,8 @@ void Chunk::Generate()
     {
         for (int z = 0; z < SIZE_Z; z++)
         {
-            float worldX = x + chunkPos.x * SIZE_X;
-            float worldZ = z + chunkPos.z * SIZE_Z;
+            float worldX = float(x) + float(chunkPos.x) * float(SIZE_X);
+            float worldZ = float(z) + float(chunkPos.z) * float(SIZE_Z);
 
             float biomeVal = biomeNoise.GetNoise(worldX, worldZ);
             float noiseVal = noise.GetNoise(worldX, worldZ);
@@ -449,8 +449,8 @@ void Chunk::Generate()
     {
         for (int z = 1; z < SIZE_Z - 1; ++z)
         {
-            float worldX = x + chunkPos.x * SIZE_X;
-            float worldZ = z + chunkPos.z * SIZE_Z;
+            float worldX = float(x) + float(chunkPos.x) * float(SIZE_X);
+            float worldZ = float(z) + float(chunkPos.z) * float(SIZE_Z);
 
             float grassValue = grassNoise.GetNoise(worldX, worldZ);
             float flowerValue = flowerNoise.GetNoise(worldX, worldZ);
@@ -572,7 +572,10 @@ void Chunk::AddQuad(
 
     if (group == RenderGroup::Water || group == RenderGroup::Glass)
     {
-        glm::vec3 center = origin + axis1 * (w * 0.5f) + axis2 * (h * 0.5f);
+		glm::vec3 chunkOffset(float(chunkPos.x) * SIZE_X, float(chunkPos.y) * SIZE_Y, float(chunkPos.z) * SIZE_Z);
+
+		glm::vec3 center = chunkOffset + origin + axis1 * (w * 0.5f) + axis2 * (h * 0.5f);
+        
         bucket.sortCmds.push_back({ center, firstIndex, 6 });
     }
 }
@@ -609,12 +612,12 @@ void Chunk::GenerateMeshData()
         if (z < 0) { c = c->neighborNZ; if (!c) return AIR; z += SIZE_Z; }
         else if (z >= SIZE_Z) { c = c->neighborPZ; if (!c) return AIR; z -= SIZE_Z; }
         return c->blocks[x][y][z];
-        };
+			};
 
-    for (int x = -1; x <= SIZE_X; ++x)
-        for (int y = -1; y <= SIZE_Y; ++y)
-            for (int z = -1; z <= SIZE_Z; ++z)
-                borderBuf[x + 1][y + 1][z + 1] = fetchNeighborBlock(x, y, z);
+        for (int x = -1; x <= SIZE_X; ++x)
+            for (int y = -1; y <= SIZE_Y; ++y)
+                for (int z = -1; z <= SIZE_Z; ++z)
+                    borderBuf[x + 1][y + 1][z + 1] = fetchNeighborBlock(x, y, z);
 
     auto emitVegetation = [&](int x, int y, int z)
         {
@@ -1150,8 +1153,6 @@ void Chunk::GenerateMeshData()
 
 void Chunk::UploadToGPU(bool isRebuild)
 {
-    constexpr int STRIDE = sizeof(PackedVertex);
-
     auto uploadBucket = [](MeshBucket& b)
         {
             if (b.vertices.empty() || b.indices.empty())

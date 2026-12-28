@@ -1,13 +1,16 @@
 #pragma once
+
+#include "AABB.h"
+#include "Block.h"
+
 #include <glad/glad.h>
+#include <glm/glm.hpp>
+
 #include <vector>
 #include <atomic>
-#include <glm/glm.hpp>
 #include <cstdint>
 #include <map>
 #include <tuple>
-#include "block.h"
-#include "aabb.h"
 #include <array>
 
 class World;
@@ -51,6 +54,8 @@ class Chunk
 public:
     World* world;  // указатель на мир, к которому принадлежит чанк
     AABB bounds;
+
+    float fadeInStartTime = -1.0f;
 
     // Размеры чанка
     static const int SIZE_X = 16;

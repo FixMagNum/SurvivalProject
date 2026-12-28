@@ -1,7 +1,8 @@
-#include "player.h"
+#include "Audio.h"
+#include "Player.h"
+
 #include <cmath>
 #include <algorithm>
-#include "audio.h"
 
 Player::Player(glm::vec3 spawnPos)
 {
@@ -162,8 +163,6 @@ void Player::MoveAndCollide(glm::vec3 delta, World& world)
 
 void Player::Update(float deltaTime, World& world, Camera& camera)
 {
-    float half = WIDTH / 2.0f;
-
     WaterInfo water = SampleWater(world);
     inWater = water.touching;
 

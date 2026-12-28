@@ -1,10 +1,13 @@
 #pragma once
+
+#include "Block.h"
+
 #include <AL/al.h>
 #include <AL/alc.h>
+
 #include <unordered_map>
 #include <string>
 #include <vector>
-#include "block.h"
 
 struct SoundSet
 {
