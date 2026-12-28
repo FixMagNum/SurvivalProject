@@ -7,6 +7,7 @@ out vec2 TexCoord;
 
 uniform vec2 uScreenSize;
 uniform vec2 uCrosshairSize;
+uniform vec4 uCrosshairUV;
 
 void main()
 {
@@ -16,5 +17,5 @@ void main()
 
 	gl_Position = vec4(ndcPosition, 0.0, 1.0);
 
-	TexCoord = aTexCoord;
+	TexCoord = uCrosshairUV.xy + aTexCoord * uCrosshairUV.zw;
 }

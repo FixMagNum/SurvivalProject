@@ -1,7 +1,6 @@
 #pragma once
-#include <glad/glad.h>
-#include <glm/glm.hpp>
-#include "block.h"
+
+#include "Block.h"
 
 class Hotbar
 {
@@ -17,27 +16,12 @@ public:
     int counts[SLOTS] = { 0,0,0,0,0,0,0,0,0 };
 
     Hotbar();
-    ~Hotbar();
 
-    void Init(unsigned int atlasTexture);
-    void Draw(float screenW, float screenH);
-
-    void ScrollSlot(int delta); // +1 или -1
+    void ScrollSlot(int delta);
     void SetSlot(int index);
 
-    void Save();
+    void Save() const;
     void Load();
 
     BlockType GetActiveBlock() const { return slots[activeSlot]; }
-
-private:
-    unsigned int VAO, VBO;
-    unsigned int shaderProgram;
-    unsigned int atlasTexID;
-    unsigned int CompileShader(const char* vert, const char* frag);
-
-    void BuildQuad(float* buf, int& off,
-        float x, float y, float w, float h,
-        float u0, float v0, float u1, float v1,
-        float r, float g, float b, float a);
 };

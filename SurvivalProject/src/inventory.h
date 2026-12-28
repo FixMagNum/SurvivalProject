@@ -1,8 +1,7 @@
 #pragma once
-#include <glad/glad.h>
-#include <glm/glm.hpp>
-#include "block.h"
-#include "hotbar.h"
+
+#include "Block.h"
+#include "Hotbar.h"
 
 struct ItemStack
 {
@@ -22,13 +21,9 @@ public:
     bool isOpen = false;
 
     Inventory();
-    ~Inventory();
-
-    void Init(unsigned int atlasTexture);
-    void Draw(float screenW, float screenH, float mouseX, float mouseY);
 
     // Возвращает индекс слота под курсором или -1
-    int GetSlotAt(float mouseX, float mouseY, float screenW, float screenH);
+    int GetSlotAt(float mouseX, float mouseY, float screenW, float screenH) const;
 
     // Перетаскивание
     int  dragSlot = -1;     // слот откуда тащим
@@ -43,14 +38,4 @@ public:
     // Откуда тащим: true = инвентарь, false = хотбар
     bool dragFromInventory = true;
     int  dragFromHotbarSlot = -1;
-
-private:
-    unsigned int VAO, VBO;
-    unsigned int shaderProgram;
-    unsigned int atlasTexID;
-    unsigned int CompileShader(const char* vert, const char* frag);
-    void BuildQuad(float* buf, int& off,
-        float x, float y, float w, float h,
-        float u0, float v0, float u1, float v1,
-        float r, float g, float b, float a);
 };

@@ -5,10 +5,11 @@ out vec4 FragColor;
 in vec2 TexCoord;
 
 uniform sampler2D uCrosshairTexture;
+uniform float uAlpha;
 
 void main()
 {
 	vec4 color = texture(uCrosshairTexture, TexCoord);
 
-	FragColor = pow(color, vec4(1.0 / 2.2));
+	FragColor = vec4(pow(color.rgb, vec3(1.0 / 2.2)), color.a * uAlpha);
 }

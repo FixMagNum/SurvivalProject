@@ -21,53 +21,58 @@ GLenum Texture::GetInternalFormat(int nrChannels, TextureColorSpace colorSpace)
 		throw std::runtime_error("Unsupported number of texture channels");
 }
 
-Texture::Texture(const std::filesystem::path& path, TextureColorSpace colorSpace, TextureMagFilter magFilter)
+Texture::Texture(const std::filesystem::path& path, const TextureSpecification& spec)
 {
-	int width, height, nrChannels;
+    int width, height, nrChannels = 0;
 
-	stbi_set_flip_vertically_on_load(true);
+    stbi_set_flip_vertically_on_load(true);
 
-	unsigned char* data = stbi_load(path.string().c_str(), &width, &height, &nrChannels, 0);
+    unsigned char* data = stbi_load(path.string().c_str(), &width, &height, &nrChannels, 0);
 
-	if (!data)
-	{
-		std::cerr << "Failed to load texture: " << path << '\n';
-		return;
-	}
+    if (!data)
+    {
+        std::cerr << "Failed to load texture: " << path << '\n';
+        return;
+    }
 
-	GLenum format = GL_RGBA;
+    m_Width = width;
+    m_Height = height;
 
-	if (nrChannels == 1)
-		format = GL_RED;
-	else if (nrChannels == 3)
-		format = GL_RGB;
-	else if (nrChannels != 4)
-	{
-		std::cerr << "Unsupported texture format: " << path << '\n';
-		stbi_image_free(data);
-		return;
-	}
+    GLenum format = GL_RGBA;
 
-	GLenum internalFormat = GetInternalFormat(nrChannels, colorSpace);
+    if (nrChannels == 1)
+        format = GL_RED;
+    else if (nrChannels == 3)
+        format = GL_RGB;
+    else if (nrChannels != 4)
+    {
+        std::cerr << "Unsupported texture format: " << path << '\n';
+        stbi_image_free(data);
+        return;
+    }
 
-	glGenTextures(1, &m_Texture);
-	glBindTexture(GL_TEXTURE_2D, m_Texture);
+    GLenum internalFormat = GetInternalFormat(nrChannels, spec.colorSpace);
 
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLenum>(magFilter));
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	//glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 4);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenTextures(1, &m_Texture);
+    glBindTexture(GL_TEXTURE_2D, m_Texture);
 
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLenum>(spec.magFilter));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLenum>(spec.minFilter));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLenum>(spec.wrapS));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLenum>(spec.wrapT));
 
-	glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+    if (spec.maxMipLevel.has_value())
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, spec.maxMipLevel.value());
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, GL_UNSIGNED_BYTE, data);
 	
-	glGenerateMipmap(GL_TEXTURE_2D);
+    glGenerateMipmap(GL_TEXTURE_2D);
 
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
-	stbi_image_free(data);
+    stbi_image_free(data);
 }
 
 Texture::~Texture()
@@ -81,7 +86,8 @@ void Texture::Bind(unsigned int slot) const
 	glBindTexture(GL_TEXTURE_2D, m_Texture);
 }
 
-void Texture::Unbind() const
+void Texture::Unbind(unsigned int slot) const
 {
+    glActiveTexture(GL_TEXTURE0 + slot);
 	glBindTexture(GL_TEXTURE_2D, 0);
 }

@@ -1,4 +1,5 @@
-#include "world.h"
+#include "World.h"
+
 #include <cmath>
 #include <algorithm>
 #include <thread>
@@ -125,7 +126,8 @@ void World::ScheduleChunk(int cx, int cy, int cz)
 
     chunk->state.store(ChunkState::Generating);
 
-    threadPool.Enqueue([this, chunk, cx, cy, cz] {
+    threadPool.Enqueue([this, chunk, cx, cy, cz]
+        {
         chunk->Generate();
 
         // Применяем призрачные блоки от уже сгенерированных соседей
@@ -148,8 +150,6 @@ void World::ScheduleChunk(int cx, int cy, int cz)
             int z = std::get<2>(key);
             chunk->blocks[x][y][z] = type;
         }
-
-        chunk->state.store(ChunkState::Generated);
 
         // распределяем ghost-блоки этого чанка соседям
         {
@@ -209,7 +209,10 @@ void World::ScheduleChunk(int cx, int cy, int cz)
         }
 
         chunk->generatedGhostBlocks.clear();
-        });
+        
+        chunk->state.store(ChunkState::Generated);
+        }
+    );
 }
 
 void World::LinkNeighbors(Chunk* chunk)

@@ -1,5 +1,7 @@
 #include "SkyRenderer.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <array>
 #include <random>
 #include <cmath>
@@ -8,10 +10,12 @@
 SkyRenderer::SkyRenderer():
 	m_Shader("assets/shaders/sky_sprite.vert", "assets/shaders/sky_renderer.frag"),
 	m_StarShader("assets/shaders/sky_renderer.vert", "assets/shaders/sky_stars.frag"),
-	m_SunTexture("assets/textures/sun.png", TextureColorSpace::SRGB, TextureMagFilter::Linear),
-	m_MoonTexture("assets/textures/moon2.png", TextureColorSpace::SRGB, TextureMagFilter::Linear),
-	m_GlowTexture("assets/textures/sky_glow.png", TextureColorSpace::SRGB, TextureMagFilter::Linear),
-	m_StarTexture("assets/textures/star.png", TextureColorSpace::SRGB, TextureMagFilter::Linear)
+	m_SkyDomeShader("assets/shaders/sky_dome.vert", "assets/shaders/sky_dome.frag"),
+	m_SkyDomeMesh(SkyDomeMesh(SkyRadius, 16, 8)),
+	m_SunTexture("assets/textures/sun.png"),
+	m_MoonTexture("assets/textures/moon2.png"),
+	m_GlowTexture("assets/textures/sky_glow.png"),
+	m_StarTexture("assets/textures/star.png")
 {
 	GenerateStars();
 
@@ -49,6 +53,23 @@ void SkyRenderer::Update(const Camera& camera, float timeOfDay, float deltaTime)
 	));
 
 	m_MoonPosition = camera.Position + m_MoonDirection * SkyRadius;
+
+	float dayFactor = glm::smoothstep(-0.15f, 0.15f, m_SunDirection.y);
+
+	float sunsetFactor = 1.0f - glm::smoothstep(0.0f, 0.35f, std::abs(m_SunDirection.y));
+
+	SkyPalette basePalette
+	{
+	.horizonColor = glm::mix(NightPalette.horizonColor, DayPalette.horizonColor, dayFactor),
+	.zenithColor = glm::mix(NightPalette.zenithColor, DayPalette.zenithColor, dayFactor),
+	.fogColor = glm::mix(NightPalette.fogColor, DayPalette.fogColor, dayFactor)
+	};
+
+	m_SkyPalette.horizonColor = glm::mix(basePalette.horizonColor, SunsetPalette.horizonColor, sunsetFactor);
+
+	m_SkyPalette.zenithColor = glm::mix(basePalette.zenithColor, SunsetPalette.zenithColor, sunsetFactor);
+
+	m_SkyPalette.fogColor = glm::mix(basePalette.fogColor, SunsetPalette.fogColor, sunsetFactor);
 }
 
 void SkyRenderer::GenerateStars()
@@ -108,9 +129,26 @@ static void RenderSprite(const SkySprite& sprite, const QuadMesh& quad, const Sh
 	sprite.texture->Unbind();
 }
 
-void SkyRenderer::Render(const Camera& camera)
+void SkyRenderer::Render(const Camera& camera, bool underwater)
 {
-	float moonVisibility = glm::smoothstep(-0.15f, 0.35f, m_MoonDirection.y);
+	glm::mat4 model = glm::translate(glm::mat4(1.0f), camera.Position);
+
+	m_SkyDomeShader.Bind();
+
+	m_SkyDomeShader.SetMat4("model", model);
+	m_SkyDomeShader.SetMat4("view", camera.GetViewMatrix());
+	m_SkyDomeShader.SetMat4("projection", camera.GetProjectionMatrix());
+
+	m_SkyDomeShader.SetVec3("uHorizonColor", underwater ? SkyColors::UnderwaterFog : m_SkyPalette.horizonColor);
+	m_SkyDomeShader.SetVec3("uZenithColor", underwater ? SkyColors::UnderwaterFog : m_SkyPalette.zenithColor);
+
+	m_SkyDomeMesh.Draw();
+
+	m_SkyDomeShader.Unbind();
+
+	if (underwater) return;
+
+	const float moonVisibility = glm::smoothstep(-0.15f, 0.35f, m_MoonDirection.y);
 
 	float starVisibility = 1.0f - glm::smoothstep(-0.15f, 0.35f, m_SunDirection.y);
 
@@ -130,10 +168,10 @@ void SkyRenderer::Render(const Camera& camera)
 	}
 
 	const std::array<SkySprite, 4> sprites = {
-		SkySprite{ .texture = &m_GlowTexture, .position = m_SunPosition,  .size = 240.0f, .alpha = 0.15f },
-		SkySprite{ .texture = &m_SunTexture,  .position = m_SunPosition,  .size = 40.0f },
-		SkySprite{ .texture = &m_GlowTexture, .position = m_MoonPosition, .size = 90.0f,  .alpha = 0.05f * moonVisibility },
-		SkySprite{ .texture = &m_MoonTexture, .position = m_MoonPosition, .size = 30.0f,  .alpha = moonVisibility }
+		SkySprite{ .texture = &m_GlowTexture, .position = m_SunPosition,  .size = SunGlowSize, .alpha = SunGlowAlpha },
+		SkySprite{ .texture = &m_SunTexture,  .position = m_SunPosition,  .size = SunSize },
+		SkySprite{ .texture = &m_GlowTexture, .position = m_MoonPosition, .size = MoonGlowSize,  .alpha = MoonGlowAlpha * moonVisibility },
+		SkySprite{ .texture = &m_MoonTexture, .position = m_MoonPosition, .size = MoonSize,  .alpha = moonVisibility }
 	};
 
 	glEnable(GL_BLEND);
@@ -173,4 +211,9 @@ void SkyRenderer::Render(const Camera& camera)
 	m_Shader.Unbind();
 
 	glDisable(GL_BLEND);
+}
+
+const SkyPalette& SkyRenderer::GetSkyPalette() const
+{
+	return m_SkyPalette;
 }

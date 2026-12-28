@@ -1,227 +1,26 @@
+#include "Audio.h"
+#include "Camera.h"
+#include "Hotbar.h"
+#include "Inventory.h"
+#include "Player.h"
+#include "World.h"
+#include "core/TextureArray.h"
+#include "renderer/BlockOutlineRenderer.h"
+#include "renderer/HotbarRenderer.h"
+#include "renderer/HUDRenderer.h"
+#include "renderer/InventoryRenderer.h"
+#include "renderer/SkyRenderer.h"
+#include "renderer/WorldRenderer.h"
+#include "utils/ScreenCoords.h"
+
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
-#define GLM_ENABLE_EXPERIMENTAL
 #include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
-#include <glm/gtx/norm.hpp>
-#include "camera.h"
-#include "player.h"
-#include "world.h"
-#include "frustum.h"
-#include <iostream>
-#include <string>
-#include <algorithm>
-#include <stb_image.h>
-#include <filesystem>
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+
 #include <fstream>
-#include <memory>
-#include "imgui.h"
-#include "imgui_impl_glfw.h"
-#include "imgui_impl_opengl3.h"
-#include "hotbar.h"
-#include "inventory.h"
-#include "audio.h"
-#include "renderer/SkyRenderer.h"
-#include "renderer/HUDRenderer.h"
-
-// Основной шейдер (блоки)
-const char* vertexShaderSource = R"(
-#version 330 core
-layout (location = 0) in uvec2 aData; // data0, data1
-
-out vec2  TexCoord;
-out vec2  TileOffset;
-out float AO;
-out vec3  Normal;
-out vec3  FragPos;
-
-uniform mat4 model;
-uniform mat4 view;
-uniform mat4 projection;
-
-const vec3 normals[6] = vec3[6](
-    vec3( 0, 1, 0),
-    vec3( 0,-1, 0),
-    vec3( 1, 0, 0),
-    vec3(-1, 0, 0),
-    vec3( 0, 0, 1),
-    vec3( 0, 0,-1)
-);
-
-// UV углы quad: corner 0..3
-// corners дают (0,0)..(1,1) — умножаем на реальный размер quad
-const vec2 corners[4] = vec2[4](
-    vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,1)
-);
-
-const float TILE_SIZE = 1.0 / 16.0;
-
-void main()
-{
-    uint d0 = aData.x;
-    uint d1 = aData.y;
-
-    float px = float((d0 >> 24) & 0xFFu);
-    float py = float((d0 >> 16) & 0xFFu);
-    float pz = float((d0 >>  8) & 0xFFu);
-
-    uint faceId = (d0 >> 5) & 7u;
-    uint ao     = (d0 >> 3) & 3u;
-    uint corner = (d0 >> 1) & 3u;
-
-    uint nudge  = d0 & 1u;
-
-    vec3 pos = vec3(px, py, pz);
-
-    // Если nudge — чуть сдвигаем грань воды внутрь (избегаем z-fighting с листвой/стеклом)
-    if (nudge != 0u)
-        pos -= normals[faceId] * 0.001;
-
-    uint tileId = d1 & 0xFFu;
-    uint sizeU  = (d1 >> 8)  & 0xFFu;
-    uint sizeV  = (d1 >> 16) & 0xFFu;
-
-    gl_Position = projection * view * model * vec4(pos, 1.0);
-    FragPos     = (model * vec4(pos, 1.0)).xyz;
-
-    Normal    = normals[faceId];
-    AO        = float(ao) / 3.0;
-    TexCoord  = corners[corner] * vec2(float(sizeU), float(sizeV));
-
-    uint tileX = tileId % 16u;
-    uint tileY = tileId / 16u;
-    TileOffset = vec2(float(tileX), float(tileY)) * TILE_SIZE;
-}
-)";
-
-const char* fragmentShaderSource = R"(
-#version 330 core
-out vec4 FragColor;
-
-in vec2 TexCoord;
-in vec2 TileOffset;
-in float AO;
-in vec3 Normal;
-in vec3 FragPos;
-
-uniform sampler2D texture1;     
-uniform float uAmbient;         // общая яркость сцены
-uniform vec3  uLightTint;       // оттенок света: день / закат / ночь
-uniform bool  uAlphaClip;
-uniform vec3  uCameraPos;       // позиция камеры
-uniform vec3  uSkyColor;        // цвет неба (тот же что glClearColor)
-uniform bool  uUnderwater;
-uniform float uFogStart;
-uniform float uFogEnd;
-uniform float uTime;
-uniform bool  uAnimateWater;
-uniform vec2  uWaterBaseTile;   // координата первого кадра воды в атласе
-
-const float TILE_SIZE = 1.0 / 16.0;
-
-float getStaticFaceLight(vec3 n)
-{
-    if (n.y > 0.5)
-        return 1.0;    // верх
-    if (n.y < -0.5)
-        return 0.1;    // низ
-
-    // Боковые грани: две стороны чуть темнее, другие две ещё немного темнее
-    if (abs(n.x) > 0.5)
-        return 0.45;
-    return 0.20;
-}
-
-vec4 sampleAnimatedWater()
-{
-    float vScroll = 0.0;
-    if (uAnimateWater && abs(Normal.y) < 0.5)
-        vScroll = fract(uTime * 1.5);
-
-    vec2 normalizedUV = fract(TexCoord + vec2(0.0, +vScroll));
-    vec2 localUV = normalizedUV * TILE_SIZE;
-
-    if (!uAnimateWater)
-        return texture(texture1, TileOffset + localUV);
-
-    float anim = uTime * 1.0;   // скорость анимации
-    int frame0 = int(floor(anim)) % 9;
-    int frame1 = (frame0 + 1) % 9;
-    float t = smoothstep(0.0, 1.0, fract(anim));
-
-    vec2 f0 = vec2(float(frame0 % 3), float(frame0 / 3));
-    vec2 f1 = vec2(float(frame1 % 3), float(frame1 / 3));
-
-    vec2 uv0 = (uWaterBaseTile + f0) * TILE_SIZE + localUV;
-    vec2 uv1 = (uWaterBaseTile + f1) * TILE_SIZE + localUV;
-
-    vec4 c0 = texture(texture1, uv0);
-    vec4 c1 = texture(texture1, uv1);
-
-    return mix(c0, c1, t);
-}
-
-void main()
-{
-    vec4 texColor = sampleAnimatedWater();
-
-    if (uAlphaClip && texColor.a < 0.5)
-        discard;
-
-    float faceLight = getStaticFaceLight(Normal);
-
-    // Статическое освещение граней + AO
-    float light = uAmbient * faceLight;
-    light *= mix(0.15, 1.0, AO);
-
-    vec3 rgb = texColor.rgb * light * uLightTint;
-
-    // Гамма
-    rgb = pow(rgb, vec3(1.0 / 2.2));
-
-    // Под водой
-    if (uUnderwater)
-    {
-        vec3 waterTint = vec3(0.12, 0.28, 0.45);
-        rgb = mix(rgb, waterTint, 0.18);
-    }
-
-    // Туман
-    float dist = length(FragPos - uCameraPos);
-    float fogFactor = clamp((dist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
-
-    if (uUnderwater)
-    {
-        vec3 waterFog = vec3(0.12, 0.28, 0.45);
-        rgb = mix(rgb, waterFog, fogFactor);
-    }
-    else
-    {
-        rgb = mix(rgb, uSkyColor, fogFactor);
-    }
-
-    FragColor = vec4(rgb, texColor.a);
-}
-)";
-
-const char* outlineVertSrc = R"(
-#version 330 core
-layout (location = 0) in vec3 aPos;
-uniform mat4 model;
-uniform mat4 view;
-uniform mat4 projection;
-void main()
-{
-    gl_Position = projection * view * model * vec4(aPos, 1.0);
-}
-)";
-
-const char* outlineFragSrc = R"(
-#version 330 core
-out vec4 FragColor;
-void main() { FragColor = vec4(0.0, 0.0, 0.0, 1.0); }
-)";
 
 // Глобальные переменные
 Camera camera(glm::vec3(0.0f, 120.0f, 3.0f));
@@ -229,16 +28,22 @@ Player player(glm::vec3(0.0f, 120.0f, 0.0f));
 Hotbar hotbar;
 Inventory inventory;
 
-std::unique_ptr<SkyRenderer> skyRenderer;
+std::unique_ptr<TextureArray> blockAtlasTextureArray;
+std::unique_ptr<BlockOutlineRenderer> blockOutlineRenderer;
+std::unique_ptr<HotbarRenderer> hotbarRenderer;
 std::unique_ptr<HUDRenderer> hudRenderer;
+std::unique_ptr<InventoryRenderer> inventoryRenderer;
+std::unique_ptr<SkyRenderer> skyRenderer;
+std::unique_ptr<WorldRenderer> worldRenderer;
 
 static double g_scrollDelta = 0.0;
-static float g_timeOfDay = 0.3f; // 0.0 = рассвет, 0.5 = закат, 1.0 = рассвет
+static float g_timeOfDay = 0.45f; // 0.0 = рассвет, 0.5 = закат, 1.0 = рассвет
 
 static float g_width = 800.0f;
 static float g_height = 600.0f;
 
 static bool g_fullscreen = false;
+static bool g_wireframe = false;
 static int  g_windowedX = 100, g_windowedY = 100;
 static int  g_windowedW = 800, g_windowedH = 600;
 
@@ -314,6 +119,11 @@ static void mouse_button_callback(GLFWwindow* /*window*/, int button, int action
 
 static void key_callback(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/)
 {
+    if (key == GLFW_KEY_F3 && action == GLFW_PRESS)
+    {
+        g_wireframe = !g_wireframe;
+    }
+
     if (key == GLFW_KEY_F11 && action == GLFW_PRESS)
     {
         g_fullscreen = !g_fullscreen;
@@ -345,27 +155,6 @@ static void key_callback(GLFWwindow* window, int key, int /*scancode*/, int acti
         glfwSetInputMode(window, GLFW_CURSOR,
             inventory.isOpen ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
     }
-}
-
-// Вспомогательная функция компиляции шейдера
-static unsigned int CompileShader(const char* vert, const char* frag)
-{
-    unsigned int vs = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vs, 1, &vert, NULL);
-    glCompileShader(vs);
-
-    unsigned int fs = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fs, 1, &frag, NULL);
-    glCompileShader(fs);
-
-    unsigned int prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glLinkProgram(prog);
-
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    return prog;
 }
 
 static void SavePlayerPos(glm::vec3 pos)
@@ -417,9 +206,16 @@ int main()
     glViewport(0, 0, fbW, fbH);
 
     camera.SetAspectRatio(g_width / g_height);
+    
+	TextureSpecification atlasSpec = { .magFilter = TextureMagFilter::Nearest, .minFilter = TextureMinFilter::LinearMipmapLinear, .maxMipLevel = 5 };
+	blockAtlasTextureArray = std::make_unique<TextureArray>("assets/textures/atlas.png", 16, 16, atlasSpec);
 
+	blockOutlineRenderer = std::make_unique<BlockOutlineRenderer>();
+	hotbarRenderer = std::make_unique<HotbarRenderer>(*blockAtlasTextureArray);
+    hudRenderer = std::make_unique<HUDRenderer>();
+	inventoryRenderer = std::make_unique<InventoryRenderer>(*blockAtlasTextureArray);
     skyRenderer = std::make_unique<SkyRenderer>();
-	hudRenderer = std::make_unique<HUDRenderer>();
+	worldRenderer = std::make_unique<WorldRenderer>(*blockAtlasTextureArray);
 
     // Dear ImGui
     IMGUI_CHECKVERSION();
@@ -431,70 +227,7 @@ int main()
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
 
-    // Шейдеры
-    unsigned int shaderProgram = CompileShader(vertexShaderSource, fragmentShaderSource);
-    unsigned int outlineProgram = CompileShader(outlineVertSrc, outlineFragSrc);
-
-    float ch = 5.0f;    // длина
-    float th = 1.0f;    // толщина
-
-    float crosshairVerts[] = {
-        // Горизонтальная линия (2 треугольника)
-        -ch, -th,
-         ch, -th,
-         ch,  th,
-        -ch, -th,
-         ch,  th,
-        -ch,  th,
-
-        // Вертикальная линия (2 треугольника)
-        -th, -ch,
-         th, -ch,
-         th,  ch,
-        -th, -ch,
-         th,  ch,
-        -th,  ch,
-    };
-
-    unsigned int chVAO, chVBO;
-    glGenVertexArrays(1, &chVAO);
-    glGenBuffers(1, &chVBO);
-    glBindVertexArray(chVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, chVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(crosshairVerts), crosshairVerts, GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-    glBindVertexArray(0);
-
-    float s = 0.502f; // чуть больше 0.5 чтобы не z-fighting
-    float cubeVerts[] = {
-        // 8 вершин куба
-        -s,-s,-s,  s,-s,-s,  s, s,-s,  -s, s,-s,
-        -s,-s, s,  s,-s, s,  s, s, s,  -s, s, s,
-    };
-    unsigned int cubeInds[] = {
-        0,1, 1,2, 2,3, 3,0, // нижняя грань
-        4,5, 5,6, 6,7, 7,4, // верхняя грань
-        0,4, 1,5, 2,6, 3,7  // вертикальные рёбра
-    };
-
-    unsigned int outlineVAO, outlineVBO, outlineEBO;
-    glGenVertexArrays(1, &outlineVAO);
-    glGenBuffers(1, &outlineVBO);
-    glGenBuffers(1, &outlineEBO);
-
-    glBindVertexArray(outlineVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, outlineVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVerts), cubeVerts, GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, outlineEBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(cubeInds), cubeInds, GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-    glBindVertexArray(0);
-
     // OpenGL состояние
-    //glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-    //glLineWidth(3.0f);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
@@ -502,33 +235,9 @@ int main()
     //glEnable(GL_MULTISAMPLE);
     //glfwSwapInterval(1);
 
-    // Текстура
-    unsigned int textureID;
-    glGenTextures(1, &textureID);
-    glBindTexture(GL_TEXTURE_2D, textureID);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 4);
-
-    int width, height, nrChannels;
-    stbi_set_flip_vertically_on_load(true);
-    unsigned char* data = stbi_load("Assets/textures/atlas.png", &width, &height, &nrChannels, 0);
-    if (data)
-    {
-        GLenum fmt = (nrChannels == 4) ? GL_RGBA : (nrChannels == 3 ? GL_RGB : GL_RED);
-        GLenum fmtSRGB = (nrChannels == 4) ? GL_SRGB_ALPHA : (nrChannels == 3 ? GL_SRGB : GL_RED);
-        glTexImage2D(GL_TEXTURE_2D, 0, fmtSRGB, width, height, 0, fmt, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-    }
-    else std::cout << "Failed to load texture\n";
-    stbi_image_free(data);
-
     Audio::Init();
     Audio::LoadSounds();
-    ALuint placeSound = Audio::LoadOgg("Assets/sounds/place.ogg");
-
-    hotbar.Init(textureID);
-    inventory.Init(textureID);
+    ALuint placeSound = Audio::LoadOgg("assets/sounds/place.ogg");
 
     inventory.Load();
     hotbar.Load();
@@ -545,7 +254,6 @@ int main()
 
     // Мир
     World world;
-    Frustum frustum{};
 
     // Запускаем начальную генерацию спавн-области, но не блокируем кадр
     world.Update(int(player.position.x), int(player.position.y), int(player.position.z), camera.Front);
@@ -574,18 +282,6 @@ int main()
         player.position = glm::vec3(0.0f, (float)spawnY, 0.0f);
         camera.Position = player.position + glm::vec3(0.0f, Player::EYE_HEIGHT, 0.0f);
     }
-
-    // Uniform locations
-    unsigned int modelLoc = glGetUniformLocation(shaderProgram, "model");
-    unsigned int viewLoc = glGetUniformLocation(shaderProgram, "view");
-    unsigned int projLoc = glGetUniformLocation(shaderProgram, "projection");
-    unsigned int ambientLoc = glGetUniformLocation(shaderProgram, "uAmbient");
-    unsigned int lightTintLoc = glGetUniformLocation(shaderProgram, "uLightTint");
-    unsigned int fogStartLoc = glGetUniformLocation(shaderProgram, "uFogStart");
-    unsigned int fogEndLoc = glGetUniformLocation(shaderProgram, "uFogEnd");
-    unsigned int timeLoc = glGetUniformLocation(shaderProgram, "uTime");
-    unsigned int animateWaterLoc = glGetUniformLocation(shaderProgram, "uAnimateWater");
-    unsigned int waterBaseTileLoc = glGetUniformLocation(shaderProgram, "uWaterBaseTile");
 
     // Timing / FPS
     double previousTime = 0.0, currentTime = 0.0, timeDifference = 0.0;
@@ -997,7 +693,7 @@ int main()
                 float x = invStartX + col * (INV_SLOT_SIZE + INV_PADDING);
                 float y = invStartY + row * (INV_SLOT_SIZE + INV_PADDING);
 
-                ImGui::SetNextWindowPos(ImVec2(x + INV_SLOT_SIZE - 18.0f, y + INV_SLOT_SIZE - 18.0f), ImGuiCond_Always);
+                ImGui::SetNextWindowPos(ImVec2(x + INV_SLOT_SIZE - 18.0f, FlipScreenY(y, g_height) - 18.0f), ImGuiCond_Always);
                 ImGui::SetNextWindowSize(ImVec2(20.0f, 18.0f), ImGuiCond_Always);
                 ImGui::SetNextWindowBgAlpha(0.0f);
 
@@ -1070,7 +766,6 @@ int main()
             sin(sunAngle),
             0.3f
         ));
-        glm::vec3 moonDir = -sunDir;
 
         // Цвет и яркость света по времени суток
         float sunHeight = sunDir.y; // -1..1
@@ -1085,26 +780,9 @@ int main()
         glm::vec3 lightTint = glm::mix(nightTint, dayTint, dayFactor);
         lightTint = glm::mix(lightTint, sunsetTint, horizonFactor * dayFactor);
 
-        float ambient = glm::mix(0.16f, 1.5f, dayFactor);
-        if (sunHeight < -0.15f)
-            ambient *= 0.55f;
+        float nightAmbientFactor = glm::mix(0.55f, 1.0f, glm::smoothstep(-0.25f, -0.15f, sunHeight));
 
-        // Цвет неба
-        glm::vec3 skyDay = glm::vec3(0.5f, 0.7f, 1.0f);
-        glm::vec3 skySunset = glm::vec3(1.0f, 0.4f, 0.1f);
-        glm::vec3 skyNight = glm::vec3(0.0002f, 0.0002f, 0.0008f);
-
-        glm::vec3 skyColor;
-        if (sunHeight > 0.0f)
-        {
-            float t = glm::smoothstep(0.0f, 0.3f, sunHeight);
-            skyColor = glm::mix(skySunset, skyDay, t);
-        }
-        else
-        {
-            float t = glm::smoothstep(0.0f, -0.2f, sunHeight);
-            skyColor = glm::mix(skySunset, skyNight, t);
-        }
+        float ambient = glm::mix(0.16f, 1.5f, dayFactor) * nightAmbientFactor;
 
         BlockType cameraBlock = world.GetBlock(
             (int)floor(camera.Position.x),
@@ -1113,153 +791,60 @@ int main()
         );
         bool underwater = (cameraBlock == WATER);
 
+        // Рендер
         skyRenderer->Update(camera, g_timeOfDay, deltaTime);
 
-        // Рендер
-        static const RenderGroup renderOrder[] = {
-            RenderGroup::Opaque,
-            RenderGroup::Leaves,
-            RenderGroup::Glass,
-            RenderGroup::Water
-        };
+        glm::vec3 clearColor = underwater ? SkyColors::UnderwaterFog : skyRenderer->GetSkyPalette().horizonColor;
 
-        glm::mat4 model = glm::mat4(1.0f);
-        glm::mat4 view = camera.GetViewMatrix();
-        glm::mat4 projection = camera.GetProjectionMatrix();
-        glm::mat4 viewProj = projection * view;
-        frustum.Update(viewProj);
+        glClearColor(clearColor.r, clearColor.g, clearColor.b, 1.0f);
 
-        glm::vec3 skyColorGamma;
-        if (underwater)
-            skyColorGamma = glm::vec3(0.12f, 0.28f, 0.45f);
-        else
-            skyColorGamma = glm::pow(skyColor, glm::vec3(1.0f / 2.2f));
-
-        glClearColor(skyColorGamma.r, skyColorGamma.g, skyColorGamma.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
-        skyRenderer->Render(camera);
 
-        glUseProgram(shaderProgram);
-
-        int alphaClipLoc = glGetUniformLocation(shaderProgram, "uAlphaClip");
-        glUniform1i(glGetUniformLocation(shaderProgram, "texture1"), 0);
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-        glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
-        glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(projection));
-        glUniform1f(ambientLoc, ambient);
-        glUniform1f(fogStartLoc, underwater ? 4.0f : 80.0f);
-        glUniform1f(fogEndLoc, underwater ? 28.0f : 160.0f);
-        glUniform1f(timeLoc, currentFrame);
-        glUniform3fv(lightTintLoc, 1, glm::value_ptr(lightTint));
-        glUniform1i(glGetUniformLocation(shaderProgram, "uUnderwater"), underwater ? 1 : 0);
-        glUniform3fv(glGetUniformLocation(shaderProgram, "uCameraPos"), 1, glm::value_ptr(camera.Position));
-        glUniform3fv(glGetUniformLocation(shaderProgram, "uSkyColor"), 1, glm::value_ptr(skyColorGamma));
-        glUniform2f(waterBaseTileLoc, 12.0f, 3.0f);
-
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, textureID);
-
-        // Общие fixed-function state
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_BACK);
-        //glEnable(GL_DEPTH_TEST);
-        glDisable(GL_BLEND);
-        glDepthMask(GL_TRUE);
-
-        for (RenderGroup group : renderOrder)
+        if (g_wireframe)
         {
-            glUniform1i(animateWaterLoc, group == RenderGroup::Water ? 1 : 0);
-
-            // Настройка state под текущую группу
-            if (group == RenderGroup::Opaque)
-            {
-                glUniform1i(alphaClipLoc, 0);
-            }
-            else if (group == RenderGroup::Leaves)
-            {
-                glUniform1i(alphaClipLoc, 1); // листья режем по альфе
-            }
-            else if (group == RenderGroup::Water)
-            {
-                glEnable(GL_BLEND);
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-                glUniform1i(alphaClipLoc, 0);
-
-                if (underwater)
-                    glDisable(GL_CULL_FACE); // под водой видим воду с обеих сторон
-                else
-                {
-                    glEnable(GL_CULL_FACE); // над водой режем задние грани
-                    glCullFace(GL_BACK);
-                }
-            }
-            else
-            {
-                glDisable(GL_BLEND);
-            }
-
-            std::lock_guard<std::mutex> lock(world.chunkMapMutex);
-
-            for (auto& [key, chunk] : world.chunkMap)
-            {
-                if (chunk->state.load() != ChunkState::Uploaded) continue;
-                chunk->CheckFence(); // проверяем без блокировки
-                if (!chunk->gpuReady) continue; // пропускаем если GPU ещё не готов
-                if (!frustum.IsBoxVisible(chunk->bounds.min, chunk->bounds.max)) continue;
-
-                // Матрица трансляции для этого чанка
-                glm::mat4 chunkModel = glm::translate(glm::mat4(1.0f), chunk->bounds.min);
-                glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(chunkModel));
-
-                chunk->DrawGroup(group, camera.Position);
-            }
+            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            glLineWidth(3.0f);
         }
 
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
-        glCullFace(GL_BACK);
-        glEnable(GL_CULL_FACE);
-        glUniform1i(alphaClipLoc, 0);
+        skyRenderer->Render(camera, underwater);
 
-        // Подсветка блока
+        worldRenderer->Render(world, camera, skyRenderer->GetSkyPalette(), lightTint, ambient, underwater, currentFrame);
+
+        if (g_wireframe)
+        {
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        }
+
+		// Block outline rendering
         if (hit.hit && world.GetBlock(hit.worldX, hit.worldY, hit.worldZ) != WATER)
         {
-            glm::mat4 outlineModel = glm::translate(glm::mat4(1.0f),
-                glm::vec3(hit.worldX + 0.5f, hit.worldY + 0.5f, hit.worldZ + 0.5f));
+            glm::vec3 blockCenter(
+                hit.worldX + 0.5f,
+                hit.worldY + 0.5f,
+                hit.worldZ + 0.5f
+            );
 
-            glUseProgram(outlineProgram);
-            glUniformMatrix4fv(glGetUniformLocation(outlineProgram, "model"), 1, GL_FALSE, glm::value_ptr(outlineModel));
-            glUniformMatrix4fv(glGetUniformLocation(outlineProgram, "view"), 1, GL_FALSE, glm::value_ptr(view));
-            glUniformMatrix4fv(glGetUniformLocation(outlineProgram, "projection"), 1, GL_FALSE, glm::value_ptr(projection));
-
-            glDisable(GL_CULL_FACE);
-            glLineWidth(2.0f);
-            glBindVertexArray(outlineVAO);
-            glDrawElements(GL_LINES, 24, GL_UNSIGNED_INT, 0);
-            glBindVertexArray(0);
-            glEnable(GL_CULL_FACE);
+            blockOutlineRenderer->Render(blockCenter, camera);
         }
 
-        // Крестик (2D поверх всего)
+        // HUD rendering
         glDisable(GL_DEPTH_TEST);
 
         hudRenderer->Render(g_width, g_height);
 
+		// Hotbar and inventory rendering
         glDisable(GL_CULL_FACE);
-        hotbar.Draw(g_width, g_height);
+
+        hotbarRenderer->Render(g_width, g_height, hotbar);
+        inventoryRenderer->Render(g_width, g_height, (float)g_mouseX, (float)g_mouseY, inventory);
+        
         glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
 
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_CULL_FACE);
-        inventory.Draw(g_width, g_height, (float)g_mouseX, (float)g_mouseY);
-        glEnable(GL_CULL_FACE);
-        glEnable(GL_DEPTH_TEST);
-
-        // ImGui рендер (поверх всего)
+        // ImGui rendering
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -1267,7 +852,7 @@ int main()
         glfwPollEvents();
     }
 
-    // Очистка ImGui
+	// ImGui shutdown
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
@@ -1277,6 +862,15 @@ int main()
     inventory.Save();
     hotbar.Save();
     Audio::Shutdown();
+
+    blockOutlineRenderer.reset();
+    hotbarRenderer.reset();
+    hudRenderer.reset();
+    inventoryRenderer.reset();
+    skyRenderer.reset();
+    worldRenderer.reset();
+
+	blockAtlasTextureArray.reset();
 
     glfwTerminate();
     return 0;
