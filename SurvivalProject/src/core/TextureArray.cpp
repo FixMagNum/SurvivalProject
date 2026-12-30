@@ -17,7 +17,7 @@ TextureArray::TextureArray
 
     int atlasWidth, atlasHeight, nrChannels = 0;
 
-    stbi_set_flip_vertically_on_load(false);
+    stbi_set_flip_vertically_on_load(spec.flipVertically);
 
     unsigned char* atlasData = stbi_load(path.string().c_str(), &atlasWidth, &atlasHeight, &nrChannels, 0);
 

@@ -1,16 +1,18 @@
+#include "Block.h"
 #include "Hotbar.h"
 #include "Inventory.h"
 #include "utils/ScreenCoords.h"
 
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 
 Inventory::Inventory() {}
 
 int Inventory::GetSlotAt(float mouseX, float mouseY, float screenW, float screenH) const
 {
-    constexpr float SLOT_SIZE = 50.0f;
-    constexpr float PADDING = 4.0f;
+    float SLOT_SIZE = 50.0f * scaleFactor;
+    float PADDING = 4.0f * scaleFactor;
 
     float totalW = COLS * SLOT_SIZE + (COLS - 1) * PADDING;
     float totalH = ROWS * SLOT_SIZE + (ROWS - 1) * PADDING;
@@ -33,10 +35,10 @@ int Inventory::GetSlotAt(float mouseX, float mouseY, float screenW, float screen
     return -1;
 }
 
-static int GetHotbarSlotAt(float mouseX, float mouseY, float screenW, float screenH)
+static int GetHotbarSlotAt(float mouseX, float mouseY, float screenW, float screenH, const Hotbar& hotbar)
 {
-    constexpr float SLOT_SIZE = 50.0f;
-    constexpr float PADDING = 4.0f;
+    float SLOT_SIZE = 50.0f * hotbar.scaleFactor;
+    float PADDING = 4.0f * hotbar.scaleFactor;
 
     float totalW = Hotbar::SLOTS * SLOT_SIZE + (Hotbar::SLOTS - 1) * PADDING;
     
@@ -69,15 +71,15 @@ void Inventory::OnMousePress(float mouseX, float mouseY, float screenW, float sc
         return;
     }
 
-    int hSlot = GetHotbarSlotAt(mouseX, mouseY, screenW, screenH);
-    if (hSlot >= 0 && hotbar.slots[hSlot] != AIR)
+    int hSlot = GetHotbarSlotAt(mouseX, mouseY, screenW, screenH, hotbar);
+    if (hSlot >= 0 && hotbar.slots[hSlot].type != AIR)
     {
         dragSlot = hSlot;
-        dragItem = { hotbar.slots[hSlot], hotbar.counts[hSlot] }; // реальный count!
+        dragItem = hotbar.slots[hSlot]; // реальный count!
         dragFromInventory = false;
         dragFromHotbarSlot = hSlot;
-        hotbar.slots[hSlot] = AIR;
-        hotbar.counts[hSlot] = 0; // сбрасываем count
+        hotbar.slots[hSlot].type = AIR;
+        hotbar.slots[hSlot].count = 0; // сбрасываем count
     }
 }
 
@@ -86,7 +88,7 @@ void Inventory::OnMouseRelease(float mouseX, float mouseY, float screenW, float 
     if (dragSlot < 0) return;
 
     int invSlot = GetSlotAt(mouseX, mouseY, screenW, screenH);
-    int hbarSlot = GetHotbarSlotAt(mouseX, mouseY, screenW, screenH);
+    int hbarSlot = GetHotbarSlotAt(mouseX, mouseY, screenW, screenH, hotbar);
 
     if (invSlot >= 0 && !(dragFromInventory && invSlot == dragSlot))
     {
@@ -109,7 +111,7 @@ void Inventory::OnMouseRelease(float mouseX, float mouseY, float screenW, float 
             }
             // Иначе остаток возвращаем откуда взяли
             if (dragFromInventory) slots[dragSlot] = dragItem;
-            else { hotbar.slots[dragFromHotbarSlot] = dragItem.type; hotbar.counts[dragFromHotbarSlot] = dragItem.count; }
+            else { hotbar.slots[dragFromHotbarSlot].type = dragItem.type; hotbar.slots[dragFromHotbarSlot].count = dragItem.count; }
         }
         else
         {
@@ -119,21 +121,21 @@ void Inventory::OnMouseRelease(float mouseX, float mouseY, float screenW, float 
             if (temp.type != AIR)
             {
                 if (dragFromInventory) slots[dragSlot] = temp;
-                else { hotbar.slots[dragFromHotbarSlot] = temp.type; hotbar.counts[dragFromHotbarSlot] = temp.count; } // добавляем temp.count!
+                else { hotbar.slots[dragFromHotbarSlot].type = temp.type; hotbar.slots[dragFromHotbarSlot].count = temp.count; } // добавляем temp.count!
             }
         }
     }
     else if (hbarSlot >= 0 && !(!dragFromInventory && hbarSlot == dragSlot))
     {
-        BlockType targetType = hotbar.slots[hbarSlot];
-        int       targetCount = hotbar.counts[hbarSlot];
+        BlockType targetType = hotbar.slots[hbarSlot].type;
+        int targetCount = hotbar.slots[hbarSlot].count;
 
         // Если тот же тип — складываем
         if (targetType == dragItem.type && targetCount < 64)
         {
             int canAdd = 64 - targetCount;
             int add = std::min(canAdd, dragItem.count);
-            hotbar.counts[hbarSlot] += add;
+            hotbar.slots[hbarSlot].count += add;
             dragItem.count -= add;
 
             if (dragItem.count <= 0)
@@ -143,17 +145,17 @@ void Inventory::OnMouseRelease(float mouseX, float mouseY, float screenW, float 
                 return;
             }
             if (dragFromInventory) slots[dragSlot] = dragItem;
-            else { hotbar.slots[dragFromHotbarSlot] = dragItem.type; hotbar.counts[dragFromHotbarSlot] = dragItem.count; }
+            else { hotbar.slots[dragFromHotbarSlot].type = dragItem.type; hotbar.slots[dragFromHotbarSlot].count = dragItem.count; }
         }
         else
         {
             // Разные типы — меняем местами
-            hotbar.slots[hbarSlot] = dragItem.type;
-            hotbar.counts[hbarSlot] = dragItem.count;
+            hotbar.slots[hbarSlot].type = dragItem.type;
+            hotbar.slots[hbarSlot].count = dragItem.count;
             if (targetType != AIR)
             {
                 if (dragFromInventory) slots[dragSlot] = { targetType, targetCount };
-                else { hotbar.slots[dragFromHotbarSlot] = targetType; hotbar.counts[dragFromHotbarSlot] = targetCount; }
+                else { hotbar.slots[dragFromHotbarSlot].type = targetType; hotbar.slots[dragFromHotbarSlot].count = targetCount; }
             }
         }
     }
@@ -161,7 +163,7 @@ void Inventory::OnMouseRelease(float mouseX, float mouseY, float screenW, float 
     {
         // Возвращаем на место
         if (dragFromInventory) slots[dragSlot] = dragItem;
-        else { hotbar.slots[dragFromHotbarSlot] = dragItem.type; hotbar.counts[dragFromHotbarSlot] = dragItem.count; } // добавляем counts!
+        else { hotbar.slots[dragFromHotbarSlot].type = dragItem.type; hotbar.slots[dragFromHotbarSlot].count = dragItem.count; } // добавляем counts!
     }
 
     dragSlot = -1;

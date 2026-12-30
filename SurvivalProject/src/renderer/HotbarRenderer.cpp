@@ -1,8 +1,12 @@
 #include "HotbarRenderer.h"
+#include "Block.h"
+#include "Hotbar.h"
+#include "TextRenderer.h"
 
-HotbarRenderer::HotbarRenderer(const TextureArray& blockAtlasTextureArray) :
+HotbarRenderer::HotbarRenderer(const TextureArray& blockAtlasTextureArray, TextRenderer& textRenderer) :
     m_Shader("assets/shaders/hotbar_renderer.vert", "assets/shaders/hotbar_renderer.frag"),
-    m_BlockAtlasTextureArray(blockAtlasTextureArray)
+    m_BlockAtlasTextureArray(blockAtlasTextureArray),
+    m_TextRenderer(textRenderer)
 {
     m_Shader.Bind();
     m_Shader.SetInt("uAtlas", 0);
@@ -11,10 +15,10 @@ HotbarRenderer::HotbarRenderer(const TextureArray& blockAtlasTextureArray) :
 
 void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 {
-    float slotSize = 50.0f;
-    float padding = 4.0f;
-    float margin = 6.0f;
-    float border = 2.0f;
+    float slotSize = 50.0f * hotbar.scaleFactor;
+    float padding = 4.0f * hotbar.scaleFactor;
+    float margin = 6.0f * hotbar.scaleFactor;
+    float border = 2.0f * hotbar.scaleFactor;
 
     float totalW = Hotbar::SLOTS * slotSize + (Hotbar::SLOTS - 1) * padding;
     float startX = (-totalW / 2.0f) + (slotSize / 2.0f);
@@ -46,9 +50,9 @@ void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 
     for (int i = 0; i < Hotbar::SLOTS; i++)
     {
-        if (hotbar.slots[i] == AIR) continue;
+        if (hotbar.slots[i].type == AIR) continue;
 
-		int tileId = GetTopTile(hotbar.slots[i]);
+		int tileId = GetTopTile(hotbar.slots[i].type);
 
 		if (tileId < 0) continue;
 
@@ -75,6 +79,14 @@ void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 
 	m_Shader.SetVec2("uPosition", glm::vec2(startX + hotbar.activeSlot * (slotSize + padding) + (slotSize / 2.0f) + (border / 2.0f), startY));
     m_Quad.Draw();
+
+    m_TextRenderer.Begin(screenW, screenH);
+    for (int i = 0; i < Hotbar::SLOTS; i++)
+    {
+        if (hotbar.slots[i].type == AIR) continue;
+        m_TextRenderer.DrawNumber(hotbar.slots[i].count, startX + i * (slotSize + padding) + (slotSize / 2), startY - padding, 0.4f * hotbar.scaleFactor);
+    }
+    m_TextRenderer.End();
 
     glDisable(GL_BLEND);
 

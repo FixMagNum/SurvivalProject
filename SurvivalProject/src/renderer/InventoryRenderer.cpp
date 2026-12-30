@@ -1,9 +1,10 @@
 #include "InventoryRenderer.h"
 #include "utils/ScreenCoords.h"
 
-InventoryRenderer::InventoryRenderer(const TextureArray& blockAtlasTextureArray) :
+InventoryRenderer::InventoryRenderer(const TextureArray& blockAtlasTextureArray, TextRenderer& textRenderer) :
 	m_Shader("assets/shaders/inventory_renderer.vert", "assets/shaders/inventory_renderer.frag"),
-	m_BlockAtlasTextureArray(blockAtlasTextureArray)
+	m_BlockAtlasTextureArray(blockAtlasTextureArray),
+	m_TextRenderer(textRenderer)
 {
 	m_Shader.Bind();
 	m_Shader.SetInt("uAtlas", 0);
@@ -14,9 +15,10 @@ void InventoryRenderer::Render(float screenW, float screenH, float mouseX, float
 {
 	if (!inventory.isOpen) return;
 
-	float slotSize = 50.0f;
-	float padding = 4.0f;
-	float margin = 6.0f;
+	float slotSize = 50.0f * inventory.scaleFactor;
+	float padding = 4.0f * inventory.scaleFactor;
+	float margin = 6.0f * inventory.scaleFactor;
+	float countInsetY = 4.0f * inventory.scaleFactor;
 
 	float totalW = Inventory::COLS * slotSize + (Inventory::COLS - 1) * padding;
 	float totalH = Inventory::ROWS * slotSize + (Inventory::ROWS - 1) * padding;
@@ -91,6 +93,22 @@ void InventoryRenderer::Render(float screenW, float screenH, float mouseX, float
 			m_Quad.Draw();
 		}
 	}
+
+	m_TextRenderer.Begin(screenW, screenH);
+	for (int i = 0; i < Inventory::SIZE; i++)
+	{
+		if (inventory.slots[i].type == AIR) continue;
+        if (inventory.dragFromInventory && i == inventory.dragSlot) continue;
+
+		int row = i / Inventory::COLS;
+		int col = i % Inventory::COLS;
+
+		float x = startX + col * (slotSize + padding);
+        float y = startY + row * (slotSize + padding);
+
+		m_TextRenderer.DrawNumber(inventory.slots[i].count, x + (slotSize / 2), y - countInsetY, 0.4f * inventory.scaleFactor);
+	}
+	m_TextRenderer.End();
 
 	glDisable(GL_BLEND);
 

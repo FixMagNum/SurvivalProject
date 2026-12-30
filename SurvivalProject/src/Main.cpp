@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Hotbar.h"
 #include "Inventory.h"
+#include "ItemStack.h"
 #include "Player.h"
 #include "World.h"
 #include "core/TextureArray.h"
@@ -10,8 +11,8 @@
 #include "renderer/HUDRenderer.h"
 #include "renderer/InventoryRenderer.h"
 #include "renderer/SkyRenderer.h"
+#include "renderer/TextRenderer.h"
 #include "renderer/WorldRenderer.h"
-#include "utils/ScreenCoords.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -21,6 +22,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <fstream>
+#include <memory>
 
 // Глобальные переменные
 Camera camera(glm::vec3(0.0f, 120.0f, 3.0f));
@@ -34,6 +36,7 @@ std::unique_ptr<HotbarRenderer> hotbarRenderer;
 std::unique_ptr<HUDRenderer> hudRenderer;
 std::unique_ptr<InventoryRenderer> inventoryRenderer;
 std::unique_ptr<SkyRenderer> skyRenderer;
+std::unique_ptr<TextRenderer> textRenderer;
 std::unique_ptr<WorldRenderer> worldRenderer;
 
 static double g_scrollDelta = 0.0;
@@ -207,13 +210,14 @@ int main()
 
     camera.SetAspectRatio(g_width / g_height);
     
-	TextureSpecification atlasSpec = { .magFilter = TextureMagFilter::Nearest, .minFilter = TextureMinFilter::LinearMipmapLinear, .maxMipLevel = 5 };
+	TextureSpecification atlasSpec = { .flipVertically = false, .magFilter = TextureMagFilter::Nearest, .minFilter = TextureMinFilter::LinearMipmapLinear, .maxMipLevel = 5 };
 	blockAtlasTextureArray = std::make_unique<TextureArray>("assets/textures/atlas.png", 16, 16, atlasSpec);
-
+    
+    textRenderer = std::make_unique<TextRenderer>();
 	blockOutlineRenderer = std::make_unique<BlockOutlineRenderer>();
-	hotbarRenderer = std::make_unique<HotbarRenderer>(*blockAtlasTextureArray);
+	hotbarRenderer = std::make_unique<HotbarRenderer>(*blockAtlasTextureArray, *textRenderer);
     hudRenderer = std::make_unique<HUDRenderer>();
-	inventoryRenderer = std::make_unique<InventoryRenderer>(*blockAtlasTextureArray);
+	inventoryRenderer = std::make_unique<InventoryRenderer>(*blockAtlasTextureArray, *textRenderer);
     skyRenderer = std::make_unique<SkyRenderer>();
 	worldRenderer = std::make_unique<WorldRenderer>(*blockAtlasTextureArray);
 
@@ -242,15 +246,15 @@ int main()
     inventory.Load();
     hotbar.Load();
 
-    hotbar.slots[0] = COBBLESTONE, hotbar.counts[0] = 64;
-    hotbar.slots[1] = GLASS, hotbar.counts[1] = 64;
-    hotbar.slots[2] = SNOW, hotbar.counts[2] = 64;
-    hotbar.slots[3] = OAK_PLANKS, hotbar.counts[3] = 64;
-    hotbar.slots[4] = OAK_LOG, hotbar.counts[4] = 64;
-    hotbar.slots[5] = COBBLESTONE, hotbar.counts[5] = 64;
-    hotbar.slots[6] = POOP, hotbar.counts[6] = 64;
-    hotbar.slots[7] = BASALT, hotbar.counts[7] = 64;
-    hotbar.slots[8] = TALL_GRASS, hotbar.counts[8] = 64;
+    hotbar.slots[0].type = COBBLESTONE, hotbar.slots[0].count = 100;
+    hotbar.slots[1].type = GLASS, hotbar.slots[1].count = 100;
+    hotbar.slots[2].type = SNOW, hotbar.slots[2].count = 100;
+    hotbar.slots[3].type = OAK_PLANKS, hotbar.slots[3].count = 100;
+    hotbar.slots[4].type = OAK_LOG, hotbar.slots[4].count = 100;
+    hotbar.slots[5].type = COBBLESTONE, hotbar.slots[5].count = 100;
+    hotbar.slots[6].type = POOP, hotbar.slots[6].count = 100;
+    hotbar.slots[7].type = BASALT, hotbar.slots[7].count = 100;
+    hotbar.slots[8].type = TALL_GRASS, hotbar.slots[8].count = 100;
 
     // Мир
     World world;
@@ -500,9 +504,9 @@ int main()
                     // Сначала ищем существующий стак в хотбаре
                     for (int i = 0; i < Hotbar::SLOTS; i++)
                     {
-                        if (hotbar.slots[i] == broken && hotbar.counts[i] < 64)
+                        if (hotbar.slots[i].type == broken && hotbar.slots[i].count < ItemStack::maxCount)
                         {
-                            hotbar.counts[i]++;
+                            hotbar.slots[i].count++;
                             placed = true;
                             break;
                         }
@@ -527,10 +531,10 @@ int main()
                     {
                         for (int i = 0; i < Hotbar::SLOTS; i++)
                         {
-                            if (hotbar.slots[i] == AIR)
+                            if (hotbar.slots[i].type == AIR)
                             {
-                                hotbar.slots[i] = broken;
-                                hotbar.counts[i] = 1;
+                                hotbar.slots[i].type = broken;
+                                hotbar.slots[i].count = 1;
                                 placed = true;
                                 break;
                             }
@@ -580,17 +584,17 @@ int main()
                 {
                     // Используем активный блок при ПКМ
                     world.SetBlock(placeX, placeY, placeZ, hotbar.GetActiveBlock());
-                    Audio::Play3D(placeSound,
-                        placeX + 0.5f,
-                        placeY + 0.5f,
-                        placeZ + 0.5f
-                    );
+
+                    if (hotbar.slots[hotbar.activeSlot].count > 0)
+                    {
+                    Audio::Play3D(placeSound, placeX + 0.5f, placeY + 0.5f, placeZ + 0.5f);
+                    }
                     world.RebuildChunkAt(placeX, placeY, placeZ);
 
                     // Трата блока 
-                    hotbar.counts[hotbar.activeSlot]--;
-                    if (hotbar.counts[hotbar.activeSlot] <= 0)
-                        hotbar.slots[hotbar.activeSlot] = AIR;
+                    hotbar.slots[hotbar.activeSlot].count--;
+                    if (hotbar.slots[hotbar.activeSlot].count <= 0)
+                        hotbar.slots[hotbar.activeSlot].type = AIR;
                 }
             }
         }
@@ -635,128 +639,8 @@ int main()
         ImGui::Text("XYZ: %.3f / %.3f / %.3f", player.position.x, player.position.y, player.position.z);
         ImGui::End();
 
-        // Счётчики в хотбаре
-        constexpr float SLOT_SIZE = 50.0f;
-        constexpr float PADDING = 4.0f;
-        float totalW = Hotbar::SLOTS * SLOT_SIZE + (Hotbar::SLOTS - 1) * PADDING;
-        float startX = (g_width - totalW) / 2.0f;
-        float startY = g_height - SLOT_SIZE - 16.0f;
-
-        for (int i = 0; i < Hotbar::SLOTS; i++)
-        {
-            if (hotbar.slots[i] == AIR) continue;
-
-            float x = startX + i * (SLOT_SIZE + PADDING);
-
-            // Позиционируем текст в правом нижнем углу слота
-            ImGui::SetNextWindowPos(ImVec2(x + SLOT_SIZE - 18.0f, startY + SLOT_SIZE - 18.0f), ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(20.0f, 18.0f), ImGuiCond_Always);
-            ImGui::SetNextWindowBgAlpha(0.0f);
-
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-
-            ImGui::Begin(("##count" + std::to_string(i)).c_str(), nullptr,
-                ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_NoInputs |
-                ImGuiWindowFlags_NoMove |
-                ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-            ImGui::SetCursorPos(ImVec2(1, 1));                              // смещение тени
-            ImGui::TextColored(ImVec4(0, 0, 0, 1), "%d", hotbar.counts[i]); // тёмный
-            ImGui::SetCursorPos(ImVec2(0, 0));                              // основной текст
-            ImGui::Text("%d", hotbar.counts[i]);                            // белый
-
-            ImGui::End();
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor(2);
-        }
-
-        if (inventory.isOpen)
-        {
-            constexpr float INV_SLOT_SIZE = 50.0f;
-            constexpr float INV_PADDING = 4.0f;
-            float invTotalW = Inventory::COLS * INV_SLOT_SIZE + (Inventory::COLS - 1) * INV_PADDING;
-            float invTotalH = Inventory::ROWS * INV_SLOT_SIZE + (Inventory::ROWS - 1) * INV_PADDING;
-            float invStartX = (g_width - invTotalW) / 2.0f;
-            float invStartY = (g_height - invTotalH) / 2.0f;
-
-            for (int i = 0; i < Inventory::SIZE; i++)
-            {
-                if (inventory.slots[i].type == AIR) continue;
-                if (inventory.dragFromInventory && i == inventory.dragSlot) continue;
-
-                int row = i / Inventory::COLS;
-                int col = i % Inventory::COLS;
-                float x = invStartX + col * (INV_SLOT_SIZE + INV_PADDING);
-                float y = invStartY + row * (INV_SLOT_SIZE + INV_PADDING);
-
-                ImGui::SetNextWindowPos(ImVec2(x + INV_SLOT_SIZE - 18.0f, FlipScreenY(y, g_height) - 18.0f), ImGuiCond_Always);
-                ImGui::SetNextWindowSize(ImVec2(20.0f, 18.0f), ImGuiCond_Always);
-                ImGui::SetNextWindowBgAlpha(0.0f);
-
-                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-                ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-
-                ImGui::Begin(("##invcount" + std::to_string(i)).c_str(), nullptr,
-                    ImGuiWindowFlags_NoDecoration |
-                    ImGuiWindowFlags_NoInputs |
-                    ImGuiWindowFlags_NoMove |
-                    ImGuiWindowFlags_NoSavedSettings |
-                    ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-                ImGui::SetCursorPos(ImVec2(1, 1));
-                ImGui::TextColored(ImVec4(0, 0, 0, 1), "%d", inventory.slots[i].count);
-                ImGui::SetCursorPos(ImVec2(0, 0));
-                ImGui::Text("%d", inventory.slots[i].count);
-
-                ImGui::End();
-                ImGui::PopStyleColor(2);
-                ImGui::PopStyleVar();
-            }
-        }
-
-        // Полоска здоровья
-        ImGui::SetNextWindowPos(ImVec2(g_width / 2.0f - 100.0f, g_height - 90.0f), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(200.0f, 20.0f), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.8f, 0.1f, 0.1f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.25f));
-
-        ImGui::Begin("##health", nullptr,
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-        ImGui::ProgressBar(player.health / Player::MAX_HEALTH, ImVec2(200.0f, 15.0f));
-
-        ImGui::End();
-        ImGui::PopStyleColor(4);
-        ImGui::PopStyleVar();
-
-        if (player.health < Player::MAX_HEALTH * 0.3f)
-        {
-            float alpha = (1.0f - player.health / (Player::MAX_HEALTH * 0.3f)) * 0.3f;
-            ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(ImVec2(g_width, g_height));
-            ImGui::SetNextWindowBgAlpha(alpha);
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.8f, 0.0f, 0.0f, 1.0f));
-            ImGui::Begin("##damage", nullptr,
-                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_NoBringToFrontOnFocus);
-            ImGui::End();
-            ImGui::PopStyleColor();
-        }
-
         // Цикл дня/ночи
-        g_timeOfDay += deltaTime * 0.005f; // 1000 секунд = одни сутки
+        g_timeOfDay += deltaTime * 0.0005f; // 1000 секунд = одни сутки
         if (g_timeOfDay > 1.0f) g_timeOfDay -= 1.0f;
 
         // Угол солнца: 0 = горизонт (рассвет), PI/2 = зенит (полдень), PI = горизонт (закат)
@@ -840,7 +724,7 @@ int main()
 
         hotbarRenderer->Render(g_width, g_height, hotbar);
         inventoryRenderer->Render(g_width, g_height, (float)g_mouseX, (float)g_mouseY, inventory);
-        
+
         glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
 
@@ -868,6 +752,7 @@ int main()
     hudRenderer.reset();
     inventoryRenderer.reset();
     skyRenderer.reset();
+    textRenderer.reset();
     worldRenderer.reset();
 
 	blockAtlasTextureArray.reset();

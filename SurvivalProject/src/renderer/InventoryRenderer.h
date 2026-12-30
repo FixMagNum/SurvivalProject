@@ -4,11 +4,12 @@
 #include "core/QuadMesh.h"
 #include "core/Shader.h"
 #include "core/TextureArray.h"
+#include "renderer/TextRenderer.h"
 
 class InventoryRenderer
 {
 public:
-	explicit InventoryRenderer(const TextureArray& blockAtlasTextureArray);
+	explicit InventoryRenderer(const TextureArray& blockAtlasTextureArray, TextRenderer& textRenderer);
 
 	void Render(float screenW, float screenH, float mouseX, float mouseY, const Inventory& inventory);
 
@@ -18,4 +19,5 @@ private:
 	Shader m_Shader;
 
 	const TextureArray& m_BlockAtlasTextureArray;
+	TextRenderer& m_TextRenderer;
 };

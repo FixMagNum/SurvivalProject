@@ -36,7 +36,9 @@ enum class TextureWrap : GLenum
 
 struct TextureSpecification
 {
+    bool flipVertically = true;
     TextureColorSpace colorSpace = TextureColorSpace::SRGB;
+    bool forceRGBA = false;
     TextureMagFilter magFilter = TextureMagFilter::Linear;
     TextureMinFilter minFilter = TextureMinFilter::LinearMipmapLinear;
     TextureWrap wrapS = TextureWrap::ClampToEdge;

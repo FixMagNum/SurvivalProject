@@ -1,19 +1,16 @@
 #pragma once
 
 #include "Block.h"
+#include "ItemStack.h"
 
 class Hotbar
 {
 public:
     static const int SLOTS = 9;
 
-    BlockType slots[SLOTS] = {
-        AIR, AIR, AIR, AIR, AIR, AIR, AIR, AIR, AIR
-    };
+    ItemStack slots[SLOTS];
 
     int activeSlot = 0;
-
-    int counts[SLOTS] = { 0,0,0,0,0,0,0,0,0 };
 
     Hotbar();
 
@@ -23,5 +20,7 @@ public:
     void Save() const;
     void Load();
 
-    BlockType GetActiveBlock() const { return slots[activeSlot]; }
+    BlockType GetActiveBlock() const { return slots[activeSlot].type; }
+
+    float scaleFactor = 1.5f;
 };

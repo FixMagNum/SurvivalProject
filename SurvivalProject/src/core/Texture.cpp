@@ -25,14 +25,19 @@ Texture::Texture(const std::filesystem::path& path, const TextureSpecification& 
 {
     int width, height, nrChannels = 0;
 
-    stbi_set_flip_vertically_on_load(true);
+    stbi_set_flip_vertically_on_load(spec.flipVertically);
 
-    unsigned char* data = stbi_load(path.string().c_str(), &width, &height, &nrChannels, 0);
+    unsigned char* data = stbi_load(path.string().c_str(), &width, &height, &nrChannels, spec.forceRGBA ? 4 : 0);
 
     if (!data)
     {
         std::cerr << "Failed to load texture: " << path << '\n';
         return;
+    }
+
+    if (spec.forceRGBA == true)
+    {
+        nrChannels = 4;
     }
 
     m_Width = width;
@@ -46,9 +51,8 @@ Texture::Texture(const std::filesystem::path& path, const TextureSpecification& 
         format = GL_RGB;
     else if (nrChannels != 4)
     {
-        std::cerr << "Unsupported texture format: " << path << '\n';
         stbi_image_free(data);
-        return;
+        throw std::runtime_error("Unsupported texture format: " + path.string());
     }
 
     GLenum internalFormat = GetInternalFormat(nrChannels, spec.colorSpace);

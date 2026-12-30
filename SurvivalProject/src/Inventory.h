@@ -1,13 +1,7 @@
 #pragma once
 
-#include "Block.h"
 #include "Hotbar.h"
-
-struct ItemStack
-{
-    BlockType type = AIR;
-    int count = 0;
-};
+#include "ItemStack.h"
 
 class Inventory
 {
@@ -38,4 +32,6 @@ public:
     // Откуда тащим: true = инвентарь, false = хотбар
     bool dragFromInventory = true;
     int  dragFromHotbarSlot = -1;
+
+    float scaleFactor = 1.5f;
 };

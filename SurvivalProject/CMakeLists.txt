@@ -58,6 +58,7 @@ add_executable(SurvivalProject
     src/renderer/HUDRenderer.cpp
     src/renderer/InventoryRenderer.cpp
     src/renderer/SkyRenderer.cpp
+    src/renderer/TextRenderer.cpp
     src/renderer/WorldRenderer.cpp
     src/utils/FileUtils.cpp
 )
