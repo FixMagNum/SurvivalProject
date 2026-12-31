@@ -6,13 +6,11 @@
 class Hotbar
 {
 public:
-    static const int SLOTS = 9;
+    static const int size = 9;
 
-    ItemStack slots[SLOTS];
+    ItemStack slots[size];
 
     int activeSlot = 0;
-
-    Hotbar();
 
     void ScrollSlot(int delta);
     void SetSlot(int index);
@@ -20,7 +18,7 @@ public:
     void Save() const;
     void Load();
 
-    BlockType GetActiveBlock() const { return slots[activeSlot].type; }
+    int SlotAt(float mouseX, float mouseY, float screenHeight) const;
 
-    float scaleFactor = 1.5f;
+    BlockType GetActiveBlock() const { return slots[activeSlot].type; }
 };

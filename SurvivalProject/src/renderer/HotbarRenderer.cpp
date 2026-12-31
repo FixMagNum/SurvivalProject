@@ -2,6 +2,7 @@
 #include "Block.h"
 #include "Hotbar.h"
 #include "TextRenderer.h"
+#include "utils/SlotLayout.h"
 
 HotbarRenderer::HotbarRenderer(const TextureArray& blockAtlasTextureArray, TextRenderer& textRenderer) :
     m_Shader("assets/shaders/hotbar_renderer.vert", "assets/shaders/hotbar_renderer.frag"),
@@ -15,14 +16,8 @@ HotbarRenderer::HotbarRenderer(const TextureArray& blockAtlasTextureArray, TextR
 
 void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 {
-    float slotSize = 50.0f * hotbar.scaleFactor;
-    float padding = 4.0f * hotbar.scaleFactor;
-    float margin = 6.0f * hotbar.scaleFactor;
-    float border = 2.0f * hotbar.scaleFactor;
-
-    float totalW = Hotbar::SLOTS * slotSize + (Hotbar::SLOTS - 1) * padding;
-    float startX = (-totalW / 2.0f) + (slotSize / 2.0f);
-    float startY = (-screenH / 2.0f) + (slotSize / 2.0f) + 16.0f;
+    float startX = StartX(GridWidth(Hotbar::size));
+    float startY = HotbarStartY(screenH);
 
     m_Shader.Bind();
     m_BlockAtlasTextureArray.Bind(0);
@@ -37,18 +32,18 @@ void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
     m_Shader.SetVec4("uColor", glm::vec4(0.0f, 0.0f, 0.0f, 0.25f));
     m_Shader.SetVec2("uSize", glm::vec2(slotSize, slotSize));
 
-    for (int i = 0; i < Hotbar::SLOTS; i++)
+    for (int i = 0; i < Hotbar::size; i++)
     {
-        m_Shader.SetVec2("uPosition", glm::vec2(startX + i * (slotSize + padding), startY));
+        m_Shader.SetVec2("uPosition", glm::vec2(startX + i * (slotSize + slotPadding), startY));
 
         m_Quad.Draw();
     }
 
 	// Icons
     m_Shader.SetInt("uUseTexture", 1);
-    m_Shader.SetVec2("uSize", glm::vec2(slotSize - margin * 2, slotSize - margin * 2));
+    m_Shader.SetVec2("uSize", glm::vec2(slotSize - slotMargin * 2, slotSize - slotMargin * 2));
 
-    for (int i = 0; i < Hotbar::SLOTS; i++)
+    for (int i = 0; i < Hotbar::size; i++)
     {
         if (hotbar.slots[i].type == AIR) continue;
 
@@ -57,7 +52,7 @@ void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 		if (tileId < 0) continue;
 
 		m_Shader.SetInt("uTileId", tileId);
-        m_Shader.SetVec2("uPosition", glm::vec2(startX + i * (slotSize + padding), startY));
+        m_Shader.SetVec2("uPosition", glm::vec2(startX + i * (slotSize + slotPadding), startY));
 
         m_Quad.Draw();
     }
@@ -66,27 +61,31 @@ void HotbarRenderer::Render(float screenW, float screenH, const Hotbar& hotbar)
 	m_Shader.SetInt("uUseTexture", 0);
 	m_Shader.SetVec4("uColor", glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
 
-    m_Shader.SetVec2("uSize", glm::vec2(slotSize + border * 2, border));
-	m_Shader.SetVec2("uPosition", glm::vec2(startX + hotbar.activeSlot * (slotSize + padding), startY + (slotSize / 2.0f) + (border / 2.0f)));
-    m_Quad.Draw();
+	float activeX = startX + hotbar.activeSlot * (slotSize + slotPadding);
+	float borderOffset = (slotSize / 2.0f) + (slotHighlightBorder / 2.0f);
 
-    m_Shader.SetVec2("uPosition", glm::vec2(startX + hotbar.activeSlot * (slotSize + padding), startY - (slotSize / 2.0f) - (border / 2.0f)));
-    m_Quad.Draw();
-
-    m_Shader.SetVec2("uSize", glm::vec2(border, slotSize + border * 2));
-    m_Shader.SetVec2("uPosition", glm::vec2(startX + hotbar.activeSlot * (slotSize + padding) - (slotSize / 2.0f) - (border / 2.0f), startY));
+	m_Shader.SetVec2("uSize", glm::vec2(slotSize + slotHighlightBorder * 2, slotHighlightBorder));
+	m_Shader.SetVec2("uPosition", glm::vec2(activeX, startY + borderOffset));
 	m_Quad.Draw();
 
-	m_Shader.SetVec2("uPosition", glm::vec2(startX + hotbar.activeSlot * (slotSize + padding) + (slotSize / 2.0f) + (border / 2.0f), startY));
-    m_Quad.Draw();
+	m_Shader.SetVec2("uPosition", glm::vec2(activeX, startY - borderOffset));
+	m_Quad.Draw();
 
-    m_TextRenderer.Begin(screenW, screenH);
-    for (int i = 0; i < Hotbar::SLOTS; i++)
-    {
-        if (hotbar.slots[i].type == AIR) continue;
-        m_TextRenderer.DrawNumber(hotbar.slots[i].count, startX + i * (slotSize + padding) + (slotSize / 2), startY - padding, 0.4f * hotbar.scaleFactor);
-    }
-    m_TextRenderer.End();
+	m_Shader.SetVec2("uSize", glm::vec2(slotHighlightBorder, slotSize + slotHighlightBorder * 2));
+	m_Shader.SetVec2("uPosition", glm::vec2(activeX - borderOffset, startY));
+	m_Quad.Draw();
+
+	m_Shader.SetVec2("uPosition", glm::vec2(activeX + borderOffset, startY));
+	m_Quad.Draw();
+
+	m_TextRenderer.Begin(screenW, screenH);
+	for (int i = 0; i < Hotbar::size; i++)
+	{
+		if (hotbar.slots[i].type == AIR) continue;
+		float x = startX + i * (slotSize + slotPadding);
+		m_TextRenderer.DrawNumber(hotbar.slots[i].count, x + (slotSize / 2.0f), startY - slotCountInsetY, slotNumberScale);
+	}
+	m_TextRenderer.End();
 
     glDisable(GL_BLEND);
 

@@ -45,6 +45,7 @@ add_executable(SurvivalProject
     src/Frustum.cpp
     src/Hotbar.cpp
     src/Inventory.cpp
+    src/ItemDragger.cpp
     src/Main.cpp
     src/Player.cpp
     src/World.cpp

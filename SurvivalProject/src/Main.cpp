@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Hotbar.h"
 #include "Inventory.h"
+#include "ItemDragger.h"
 #include "ItemStack.h"
 #include "Player.h"
 #include "World.h"
@@ -22,6 +23,7 @@
 #include <imgui_impl_opengl3.h>
 
 #include <fstream>
+#include <iostream>
 #include <memory>
 
 // Глобальные переменные
@@ -35,6 +37,7 @@ std::unique_ptr<BlockOutlineRenderer> blockOutlineRenderer;
 std::unique_ptr<HotbarRenderer> hotbarRenderer;
 std::unique_ptr<HUDRenderer> hudRenderer;
 std::unique_ptr<InventoryRenderer> inventoryRenderer;
+std::unique_ptr<ItemDragger> itemDragger;
 std::unique_ptr<SkyRenderer> skyRenderer;
 std::unique_ptr<TextRenderer> textRenderer;
 std::unique_ptr<WorldRenderer> worldRenderer;
@@ -106,9 +109,9 @@ static void mouse_button_callback(GLFWwindow* /*window*/, int button, int action
         if (button == GLFW_MOUSE_BUTTON_LEFT)
         {
             if (action == GLFW_PRESS)
-                inventory.OnMousePress((float)g_mouseX, (float)g_mouseY, g_width, g_height, hotbar);
+                itemDragger->OnMousePress((float)g_mouseX, (float)g_mouseY, g_width, g_height, inventory, hotbar);
             else if (action == GLFW_RELEASE)
-                inventory.OnMouseRelease((float)g_mouseX, (float)g_mouseY, g_width, g_height, hotbar);
+                itemDragger->OnMouseRelease((float)g_mouseX, (float)g_mouseY, g_width, g_height, inventory, hotbar);
         }
         return; // не передаём клики в мир когда инвентарь открыт
     }
@@ -214,6 +217,7 @@ int main()
 	blockAtlasTextureArray = std::make_unique<TextureArray>("assets/textures/atlas.png", 16, 16, atlasSpec);
     
     textRenderer = std::make_unique<TextRenderer>();
+    itemDragger = std::make_unique<ItemDragger>();
 	blockOutlineRenderer = std::make_unique<BlockOutlineRenderer>();
 	hotbarRenderer = std::make_unique<HotbarRenderer>(*blockAtlasTextureArray, *textRenderer);
     hudRenderer = std::make_unique<HUDRenderer>();
@@ -241,6 +245,8 @@ int main()
 
     Audio::Init();
     Audio::LoadSounds();
+    if (!Audio::StartWindLoop())
+        std::cerr << "Failed to load wind ambience from assets/sounds/wind\n";
     ALuint placeSound = Audio::LoadOgg("assets/sounds/place.ogg");
 
     inventory.Load();
@@ -502,7 +508,7 @@ int main()
                     bool placed = false;
 
                     // Сначала ищем существующий стак в хотбаре
-                    for (int i = 0; i < Hotbar::SLOTS; i++)
+                    for (int i = 0; i < Hotbar::size; i++)
                     {
                         if (hotbar.slots[i].type == broken && hotbar.slots[i].count < ItemStack::maxCount)
                         {
@@ -515,7 +521,7 @@ int main()
                     // Потом существующий стак в инвентаре
                     if (!placed)
                     {
-                        for (int i = 0; i < Inventory::SIZE; i++)
+                        for (int i = 0; i < Inventory::size; i++)
                         {
                             if (inventory.slots[i].type == broken && inventory.slots[i].count < 64)
                             {
@@ -529,7 +535,7 @@ int main()
                     // Только если нигде нет — свободный слот в хотбаре
                     if (!placed)
                     {
-                        for (int i = 0; i < Hotbar::SLOTS; i++)
+                        for (int i = 0; i < Hotbar::size; i++)
                         {
                             if (hotbar.slots[i].type == AIR)
                             {
@@ -544,7 +550,7 @@ int main()
                     // Потом свободный слот в инвентаре
                     if (!placed)
                     {
-                        for (int i = 0; i < Inventory::SIZE; i++)
+                        for (int i = 0; i < Inventory::size; i++)
                         {
                             if (inventory.slots[i].type == AIR)
                             {
@@ -723,7 +729,7 @@ int main()
         glDisable(GL_CULL_FACE);
 
         hotbarRenderer->Render(g_width, g_height, hotbar);
-        inventoryRenderer->Render(g_width, g_height, (float)g_mouseX, (float)g_mouseY, inventory);
+        inventoryRenderer->Render(g_width, g_height, (float)g_mouseX, (float)g_mouseY, inventory, *itemDragger);
 
         glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);

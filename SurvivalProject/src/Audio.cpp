@@ -13,10 +13,13 @@ namespace fs = std::filesystem;
 ALCdevice* Audio::device = nullptr;
 ALCcontext* Audio::context = nullptr;
 ALuint Audio::sources[MAX_SOURCES];
+ALuint Audio::windSource = 0;
 int Audio::currentSource = 0;
 std::unordered_map<BlockType, SoundSet> Audio::blockSounds;
 
 PlayerSoundSet Audio::playerSounds;
+
+AtmosphereSoundSet Audio::atmosphereSounds;
 
 std::vector<ALuint> Audio::LoadOggsFromFolder(const std::string& folder)
 {
@@ -58,10 +61,17 @@ void Audio::Init()
     alcMakeContextCurrent(context);
 
     alGenSources(MAX_SOURCES, sources);
+    alGenSources(1, &windSource);
 }
 
 void Audio::Shutdown()
 {
+    if (windSource != 0)
+    {
+        alDeleteSources(1, &windSource);
+        windSource = 0;
+    }
+
     // удалить все буферы звуков
     for (auto& [type, set] : blockSounds)
     {
@@ -77,6 +87,11 @@ void Audio::Shutdown()
     if (!playerSounds.hurtSounds.empty())
         alDeleteBuffers((ALsizei)playerSounds.hurtSounds.size(),
             playerSounds.hurtSounds.data());
+
+    if (!atmosphereSounds.windSounds.empty())
+        alDeleteBuffers((ALsizei)atmosphereSounds.windSounds.size(),
+            atmosphereSounds.windSounds.data());
+    atmosphereSounds.windSounds.clear();
 
     alDeleteSources(MAX_SOURCES, sources);
 
@@ -164,27 +179,46 @@ void Audio::Play2D(ALuint buffer)
     alSourcePlay(src);
 }
 
+bool Audio::StartWindLoop()
+{
+    if (atmosphereSounds.windSounds.empty())
+        return false;
+
+    alSourcei(windSource, AL_BUFFER, atmosphereSounds.windSounds.front());
+    alSourcei(windSource, AL_SOURCE_RELATIVE, AL_TRUE);
+    alSourcei(windSource, AL_LOOPING, AL_TRUE);
+    alSource3f(windSource, AL_POSITION, 0.0f, 0.0f, 0.0f);
+    alSourcef(windSource, AL_ROLLOFF_FACTOR, 0.0f);
+    alSourcef(windSource, AL_PITCH, 1.0f);
+    alSourcef(windSource, AL_GAIN, 1.0f);
+    alSourcePlay(windSource);
+    return true;
+}
+
 void Audio::LoadSounds()
 {
     // Blocks
-    blockSounds[GRASS].breakSounds       = LoadOggsFromFolder("Assets/sounds/grass");
-    blockSounds[DIRT].breakSounds        = LoadOggsFromFolder("Assets/sounds/dirt");
-    blockSounds[STONE].breakSounds       = LoadOggsFromFolder("Assets/sounds/stone");
-    blockSounds[OAK_PLANKS].breakSounds  = LoadOggsFromFolder("Assets/sounds/plank");
-    blockSounds[OAK_LOG].breakSounds     = LoadOggsFromFolder("Assets/sounds/log");
-    blockSounds[GLASS].breakSounds       = LoadOggsFromFolder("Assets/sounds/glass");
-    blockSounds[SAND].breakSounds        = LoadOggsFromFolder("Assets/sounds/sand");
-    blockSounds[SNOW].breakSounds        = LoadOggsFromFolder("Assets/sounds/snow");
-    blockSounds[COBBLESTONE].breakSounds = LoadOggsFromFolder("Assets/sounds/cobblestone");
-    blockSounds[BASALT].breakSounds      = LoadOggsFromFolder("Assets/sounds/basalt");
-    blockSounds[BEDROCK].breakSounds     = LoadOggsFromFolder("Assets/sounds/bedrock");
-    blockSounds[OAK_LEAVES].breakSounds  = LoadOggsFromFolder("Assets/sounds/plant");
-    blockSounds[POOP].breakSounds        = LoadOggsFromFolder("Assets/sounds/poop");
-    blockSounds[TALL_GRASS].breakSounds  = LoadOggsFromFolder("Assets/sounds/plant");
-    blockSounds[RED_FLOWER].breakSounds  = LoadOggsFromFolder("Assets/sounds/plant");
+    blockSounds[GRASS].breakSounds       = LoadOggsFromFolder("assets/sounds/grass");
+    blockSounds[DIRT].breakSounds        = LoadOggsFromFolder("assets/sounds/dirt");
+    blockSounds[STONE].breakSounds       = LoadOggsFromFolder("assets/sounds/stone");
+    blockSounds[OAK_PLANKS].breakSounds  = LoadOggsFromFolder("assets/sounds/plank");
+    blockSounds[OAK_LOG].breakSounds     = LoadOggsFromFolder("assets/sounds/log");
+    blockSounds[GLASS].breakSounds       = LoadOggsFromFolder("assets/sounds/glass");
+    blockSounds[SAND].breakSounds        = LoadOggsFromFolder("assets/sounds/sand");
+    blockSounds[SNOW].breakSounds        = LoadOggsFromFolder("assets/sounds/snow");
+    blockSounds[COBBLESTONE].breakSounds = LoadOggsFromFolder("assets/sounds/cobblestone");
+    blockSounds[BASALT].breakSounds      = LoadOggsFromFolder("assets/sounds/basalt");
+    blockSounds[BEDROCK].breakSounds     = LoadOggsFromFolder("assets/sounds/bedrock");
+    blockSounds[OAK_LEAVES].breakSounds  = LoadOggsFromFolder("assets/sounds/plant");
+    blockSounds[POOP].breakSounds        = LoadOggsFromFolder("assets/sounds/poop");
+    blockSounds[TALL_GRASS].breakSounds  = LoadOggsFromFolder("assets/sounds/plant");
+    blockSounds[RED_FLOWER].breakSounds  = LoadOggsFromFolder("assets/sounds/plant");
 
     // Player
-    playerSounds.hurtSounds = LoadOggsFromFolder("Assets/sounds/player/hurt");
+    playerSounds.hurtSounds = LoadOggsFromFolder("assets/sounds/player/hurt");
+
+    // Atmosphere
+    atmosphereSounds.windSounds = LoadOggsFromFolder("assets/sounds/wind");
 }
 
 void Audio::PlayBlockBreak(BlockType type, float x, float y, float z)

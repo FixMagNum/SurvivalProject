@@ -20,6 +20,11 @@ struct PlayerSoundSet
     std::vector<ALuint> hurtSounds;
 };
 
+struct AtmosphereSoundSet
+{
+    std::vector<ALuint> windSounds;
+};
+
 class Audio
 {
 public:
@@ -29,6 +34,7 @@ public:
     static ALuint LoadOgg(const std::string& path);
     static void Play3D(ALuint buffer, float x, float y, float z);
     static void Play2D(ALuint buffer);
+    static bool StartWindLoop();
 
     static void LoadSounds();
 
@@ -46,6 +52,7 @@ private:
 
     static const int MAX_SOURCES = 32;
     static ALuint sources[MAX_SOURCES];
+    static ALuint windSource;
     static int currentSource;
 
     static std::unordered_map<BlockType, SoundSet> blockSounds;
@@ -53,4 +60,6 @@ private:
     static std::vector<ALuint> LoadOggsFromFolder(const std::string& folder);
 
     static PlayerSoundSet playerSounds;
+
+    static AtmosphereSoundSet atmosphereSounds;
 };
