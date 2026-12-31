@@ -25,6 +25,11 @@ TextRenderer::TextRenderer():
 
 void TextRenderer::Begin(float screenWidth, float screenHeight)
 {
+    glGetIntegerv(GL_CURRENT_PROGRAM, &m_PrevProgram);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &m_PrevActiveUnit);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_PrevTexture);
+    glActiveTexture(static_cast<GLenum>(m_PrevActiveUnit));
     m_Shader.Bind();
     m_Texture.Bind(0);
     m_Shader.SetVec2("uScreenSize", glm::vec2(screenWidth, screenHeight));
@@ -32,8 +37,10 @@ void TextRenderer::Begin(float screenWidth, float screenHeight)
 
 void TextRenderer::End()
 {
-    m_Texture.Unbind(0);
-    m_Shader.Unbind();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(m_PrevTexture));
+    glActiveTexture(static_cast<GLenum>(m_PrevActiveUnit));
+    glUseProgram(static_cast<GLuint>(m_PrevProgram));
 }
 
 void TextRenderer::DrawNumber(int value, float anchorX, float anchorY, float scale)

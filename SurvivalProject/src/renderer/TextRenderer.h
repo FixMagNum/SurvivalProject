@@ -37,4 +37,8 @@ private:
 
     std::array<Glyph, 10> m_Digits{};
     float m_LineHeight = 0.0f;
+
+    GLint m_PrevProgram = 0;
+    GLint m_PrevActiveUnit = 0;
+    GLint m_PrevTexture = 0;
 };
