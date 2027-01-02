@@ -5,11 +5,6 @@
 #include <filesystem>
 #include <fstream>
 
-int Inventory::SlotAt(float mouseX, float mouseY) const
-{
-    return FindSlotAt(mouseX, mouseY, Inventory::cols, Inventory::rows, StartX(GridWidth(Inventory::cols)), StartY(GridHeight(Inventory::rows)));
-}
-
 void Inventory::Save()
 {
     std::filesystem::create_directories("saves");
@@ -31,4 +26,9 @@ void Inventory::Load()
         f.read((char*)&slots[i].type, sizeof(BlockType));
         f.read((char*)&slots[i].count, sizeof(int));
     }
+}
+
+int Inventory::SlotAt(float mouseX, float mouseY) const
+{
+    return FindSlotAt(mouseX, mouseY, Inventory::cols, Inventory::rows, StartX(GridWidth(Inventory::cols)), StartY(GridHeight(Inventory::rows)));
 }

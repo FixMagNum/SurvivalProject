@@ -190,6 +190,7 @@ int main()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     //glfwWindowHint(GLFW_SAMPLES, 4);
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_FALSE);
 
     GLFWwindow* window = glfwCreateWindow((int)g_width, (int)g_height, "SurvivalProject", NULL, NULL);
     glfwMakeContextCurrent(window);
@@ -422,6 +423,7 @@ int main()
             player.coyoteTimer = 0.0f;
             player.jumpBufferTimer = 0.0f;
             player.isGrounded = false;
+            player.isFalling = false;
             camera.Position = player.position + glm::vec3(0.0f, Player::EYE_HEIGHT, 0.0f);
             respawnTime = currentFrame;
             respawnPending = true;
@@ -723,7 +725,7 @@ int main()
         // HUD rendering
         glDisable(GL_DEPTH_TEST);
 
-        hudRenderer->Render(g_width, g_height);
+        hudRenderer->Render(g_width, g_height, static_cast<int>(player.health), deltaTime);
 
 		// Hotbar and inventory rendering
         glDisable(GL_CULL_FACE);
