@@ -91,12 +91,14 @@ target_link_libraries(SurvivalProject PRIVATE
     OpenGL::GL
 )
 
-add_custom_command(TARGET SurvivalProject POST_BUILD
+add_custom_target(SyncAssets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
             "${CMAKE_SOURCE_DIR}/assets"
             "$<TARGET_FILE_DIR:SurvivalProject>/assets"
     COMMENT "Syncing assets next to the executable"
 )
+
+add_dependencies(SurvivalProject SyncAssets)
 
 if(WIN32 AND NOT MSVC)
     add_custom_command(TARGET SurvivalProject POST_BUILD
