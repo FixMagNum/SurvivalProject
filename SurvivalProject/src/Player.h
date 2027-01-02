@@ -80,7 +80,7 @@ public:
     bool  isDead = false;
 
     // Для расчёта урона от падения
-    float fallStartY = -1.0f;  // Y откуда начали падать (< 0 = не падаем)
+    float fallStartY = 0.0f;
 
     // Буферы управления
     float coyoteTimer = 0.0f;
@@ -93,6 +93,7 @@ public:
     bool isFlying = false;
     bool flyUpRequested = false;
     bool flyDownRequested = false;
+    bool isFalling = false;
 
     void ToggleFlight();
     void RequestFlyUp();

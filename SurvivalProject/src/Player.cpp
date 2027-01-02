@@ -421,21 +421,37 @@ void Player::Update(float deltaTime, World& world, Camera& camera)
     bool wasGrounded = isGrounded;
     MoveAndCollide(delta, world);
 
-    if (!wasGrounded && isGrounded && !inWater)
+    if (inWater)
     {
-        if (fallStartY >= 0.0f)
-        {
-            float fallHeight = fallStartY - (position.y + (isCrouching ? CROUCH_HEIGHT : HEIGHT));
-            // Урон начиная с 4 блоков, 1 HP за каждый блок сверх
-            float damage = fallHeight - FALL_DAMAGE_THRESHOLD;
-            if (damage > 0.0f)
-                health -= damage;
-        }
-        fallStartY = -1.0f;
+        isFalling = false;
     }
+    else if (!isGrounded)
+    {
+        if (velocity.y < 0.0f && !isFalling)
+        {
+            isFalling = true;
+            fallStartY = position.y;
+        }
+        else if (isFalling && position.y > fallStartY)
+        {
+            fallStartY = position.y;
+        }
+    }
+    else if (!wasGrounded && isGrounded)
+    {
+        if (isFalling)
+        {
+            float fallHeight = fallStartY - position.y;
+            float rawDamage = fallHeight - FALL_DAMAGE_THRESHOLD;
 
-    if (isGrounded || inWater)
-        fallStartY = -1.0f;
+            int damage = static_cast<int>(std::round(rawDamage));
+            if (damage > 0)
+            {
+                health -= static_cast<float>(damage);
+            }
+        }
+        isFalling = false;
+    }
 
     if (health <= 0.0f)
     {
